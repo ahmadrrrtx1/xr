@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28T08:37:16.432Z",
+  "generatedAt": "2026-12-28T09:04:54.964Z",
   "version": {
     "name": "@rrrtx/xr",
     "version": "1.2.0-preview.7",
@@ -189,7 +189,7 @@
     },
     {
       "path": "bun.lock",
-      "bytes": 21021
+      "bytes": 21044
     },
     {
       "path": "bunfig.toml",
@@ -209,7 +209,7 @@
     },
     {
       "path": "package.json",
-      "bytes": 8213
+      "bytes": 8236
     },
     {
       "path": "release.manifest.json",

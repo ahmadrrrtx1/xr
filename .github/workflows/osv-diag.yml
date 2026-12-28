@@ -2,6 +2,8 @@
 # Supply Chain gate, as annotations, because workflow logs are unavailable.
 name: OSV diagnostic
 on:
+  push:
+    branches: [arena/249d2d11-xr]
   workflow_dispatch:
 permissions:
   contents: read
