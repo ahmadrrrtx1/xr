@@ -1,0 +1,53 @@
+# Temporary diagnostic (deleted after use): report WHICH OSV findings fail the
+# Supply Chain gate, as annotations, because workflow logs are unavailable.
+name: OSV diagnostic
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: OSV scan (report only)
+        run: |
+          curl -fsSL -o /tmp/osv-scanner \
+            https://github.com/google/osv-scanner/releases/download/v2.4.0/osv-scanner_linux_amd64
+          echo "15314940c10d26af9c6649f150b8a47c1262e8fc7e17b1d1029b0e479e8ed8a0  /tmp/osv-scanner" | sha256sum -c -
+          chmod +x /tmp/osv-scanner
+          set +e
+          /tmp/osv-scanner -r --format sarif --output-file osv-results.sarif . 
+          code=$?
+          set -e
+          python3 - <<'PY'
+          import json, sys
+          try:
+              doc = json.load(open('osv-results.sarif'))
+          except Exception as e:
+              print(f"::error::could not read sarif: {e}")
+              sys.exit(1)
+          n = 0
+          for run in doc.get('runs', []):
+              rules = {r.get('id'): r for r in run.get('tool', {}).get('driver', {}).get('rules', [])}
+              for res in run.get('results', []):
+                  n += 1
+                  rule = rules.get(res.get('ruleId'), {})
+                  msg = res.get('message', {}).get('text', '')
+                  locs = res.get('locations', [])
+                  loc = ''
+                  if locs:
+                      pl = locs[0].get('physicalLocation', {})
+                      loc = pl.get('artifactLocation', {}).get('uri', '')
+                      region = pl.get('region', {})
+                      if region.get('startLine'):
+                          loc += f":{region['startLine']}"
+                  print(f"::error file={loc or 'unknown'}::{res.get('ruleId')} {msg}")
+          print(f"total findings: {n}")
+          PY
+          echo "scanner-exit=$code"
