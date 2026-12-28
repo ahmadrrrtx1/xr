@@ -70,3 +70,35 @@ reason = "zvariant_derive 5.15.0 unmaintained (derive macros provided by zbus 6.
 id = "RUSTSEC-2026-0386"
 ignoreUntil = 2027-02-15
 reason = "tokio 1.53.1 — AsyncFd constructors violate I/O safety, fixed in 1.53.3. Pulled by tauri 2's async runtime; XR's shell never constructs tokio::io::unix::AsyncFd (no inotify/AsyncFd use in desktop/src-tauri). The lock copy moves with the next `cargo update` in the desktop-rust lane (Cargo.lock is toolchain-generated). Re-argue at expiry."
+
+# ── 2026-12-28 CI gate findings (serde_json / tao / zbus wave) ───────────────
+# Same rule as every entry above: these are transitive crates whose fix lands in
+# the toolchain-generated Cargo.lock lane (`cargo update`), never by hand. The
+# npm artifact this release promotes contains no Rust code at all; the desktop
+# shell is built and shipped by the desktop lane. Each entry names the upstream
+# fix and expires so it is re-argued instead of forgotten.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0649"
+ignoreUntil = 2027-01-31
+reason = "serde_json 1.0.151 — deserializing RawValue out of a Map<String, Value> can carry unvalidated JSON, fixed in 1.0.157. XR's shell never builds a RawValue and never deserializes one out of a Map: daemon IPC is typed serde structs (src-tauri/src/**), and the import paths validate the whole document before use. The lock moves with the next `cargo update` in the desktop-rust lane; test/supply-chain/dec-2026-advisory-wave.test.ts records the wave. Re-argue at expiry."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0650"
+ignoreUntil = 2027-01-31
+reason = "serde_json 1.0.151 — stack overflow parsing a hostile \"$serde_json::private::RawValue\" document, fixed in 1.0.157. Only reachable by deserializing an attacker-controlled document into serde_json::Value; the shell parses its own typed IPC payloads behind the daemon's authenticated session gate and never exposes arbitrary JSON parsing to a page. Same toolchain-lane fix as 0649. Re-argue at expiry."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0659"
+ignoreUntil = 2027-01-31
+reason = "serde_json 1.0.151 — non-UTF-8 error text when deserializing directly into a map with a bool key, fixed in 1.0.156. XR has no HashMap<bool, _> deserialization target in the shell (no bool-keyed maps are parsed from JSON). Same toolchain-lane fix. Re-argue at expiry."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0717"
+ignoreUntil = 2027-01-31
+reason = "tao 0.37.1 — unchecked XOpenDisplay result on Linux/BSD crashes the process when no X11 display can be opened, fixed in 0.37.2. Pulled by tauri 2's windowing stack; the fix is a patch release the next `cargo update` picks up, and Cargo.lock is toolchain-generated per this file's rule. XR on Linux uses Wayland when available, but the crash is a refusal-to-start, not a privilege boundary. Re-argue at expiry."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0724"
+ignoreUntil = 2027-01-31
+reason = "zbus 5.19.0 — a message with an unknown header field makes the client stop reading from D-Bus (local DoS), fixed in zbus 6.9.0. The 6.x line is the same upstream Tauri migration already tracked by the RUSTSEC-2026-0370/0371/0372 zbus 5 entries above; a lock-only bump is impossible because tauri 2's Linux stack pins zbus 5. Re-argue with those entries at expiry."

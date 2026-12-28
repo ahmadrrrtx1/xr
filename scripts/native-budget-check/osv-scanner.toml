@@ -1,0 +1,27 @@
+# osv-scanner policy for scripts/native-budget-check/Cargo.lock.
+#
+# This helper is a build-time budget probe, never shipped, and its lock is
+# toolchain-generated like the desktop shell's. Same rule as
+# desktop/src-tauri/osv-scanner.toml: a transitive finding with no reachable fix
+# records the upstream fix and EXPIRES, so it is re-argued rather than forgotten.
+#
+# ── 2026-12-28 CI gate findings (serde_json 1.0.151) ────────────────────────
+# The probe parses only its own generated JSON with typed structs — no RawValue,
+# no Map<String, Value> round-trip, no bool-keyed map — so none of the three
+# deserialization advisories below is reachable from its code. The fix is
+# serde_json >= 1.0.157, which the next `cargo update` in that lane picks up.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0649"
+ignoreUntil = 2027-01-31
+reason = "serde_json 1.0.151 — RawValue deserialized from a Map skips JSON validation, fixed in 1.0.157. The probe never constructs or deserializes RawValue; its payloads are typed structs. Toolchain-lane fix. Re-argue at expiry."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0650"
+ignoreUntil = 2027-01-31
+reason = "serde_json 1.0.151 — stack overflow on a hostile private-RawValue document, fixed in 1.0.157. The probe only parses JSON it generated itself (no external input), and Value parsing of its own report cannot reach the payload shape. Toolchain-lane fix. Re-argue at expiry."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0659"
+ignoreUntil = 2027-01-31
+reason = "serde_json 1.0.151 — non-UTF-8 error text when a bool-keyed map is deserialized, fixed in 1.0.156. No bool-keyed map exists in the probe. Toolchain-lane fix. Re-argue at expiry."
