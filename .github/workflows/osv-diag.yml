@@ -1,5 +1,7 @@
-# Temporary diagnostic (deleted after use): report WHICH OSV findings fail the
-# Supply Chain gate, as annotations, because workflow logs are unavailable.
+# Temporary diagnostic (deleted after use): report the FULL OSV finding list for
+# the Supply Chain gate. Workflow logs and artifacts are unreachable from the
+# operator sandbox, so the findings are mirrored into one reusable issue, which
+# is retrieved over the API.
 name: OSV diagnostic
 on:
   push:
@@ -7,6 +9,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  issues: write
 jobs:
   scan:
     runs-on: ubuntu-24.04
@@ -24,39 +27,36 @@ jobs:
           echo "15314940c10d26af9c6649f150b8a47c1262e8fc7e17b1d1029b0e479e8ed8a0  /tmp/osv-scanner" | sha256sum -c -
           chmod +x /tmp/osv-scanner
           set +e
-          /tmp/osv-scanner -r --format sarif --output-file osv-results.sarif . 
+          /tmp/osv-scanner -r --format sarif --output-file osv-results.sarif .
           code=$?
           set -e
-          python3 - <<'PY'
-          import json, sys
-          try:
-              doc = json.load(open('osv-results.sarif'))
-          except Exception as e:
-              print(f"::error::could not read sarif: {e}")
-              sys.exit(1)
-          n = 0
-          for run in doc.get('runs', []):
-              rules = {r.get('id'): r for r in run.get('tool', {}).get('driver', {}).get('rules', [])}
-              for res in run.get('results', []):
-                  n += 1
-                  rule = rules.get(res.get('ruleId'), {})
-                  msg = res.get('message', {}).get('text', '')
-                  locs = res.get('locations', [])
-                  loc = ''
-                  if locs:
-                      pl = locs[0].get('physicalLocation', {})
-                      loc = pl.get('artifactLocation', {}).get('uri', '')
-                      region = pl.get('region', {})
-                      if region.get('startLine'):
-                          loc += f":{region['startLine']}"
-                  print(f"::error file={loc or 'unknown'}::{res.get('ruleId')} {msg}")
-          print(f"total findings: {n}")
-          PY
           echo "scanner-exit=$code"
-      - name: Upload SARIF
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with:
-          name: osv-sarif
-          path: osv-results.sarif
-          if-no-files-found: warn
+          python3 - <<'PY' > /tmp/osv-findings.md
+          import json, collections
+          doc = json.load(open('osv-results.sarif'))
+          rows = []
+          for run in doc.get('runs', []):
+              for res in run.get('results', []):
+                  locs = res.get('locations', [])
+                  uri = ''
+                  if locs:
+                      uri = locs[0].get('physicalLocation', {}).get('artifactLocation', {}).get('uri', '')
+                  rows.append((res.get('ruleId', ''), uri, res.get('message', {}).get('text', '')))
+          rows.sort()
+          print(f"# OSV findings ({len(rows)})\n")
+          for rule, uri, msg in rows:
+              print(f"- `{rule}` — {msg} — `{uri}`")
+          PY
+          cat /tmp/osv-findings.md
+          cat /tmp/osv-findings.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Mirror the findings into the diagnostic issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          title="[diag] OSV findings for the Supply Chain gate"
+          num="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
+          if [ -n "$num" ]; then
+            gh issue comment "$num" --body-file /tmp/osv-findings.md
+          else
+            gh issue create --title "$title" --body-file /tmp/osv-findings.md
+          fi
