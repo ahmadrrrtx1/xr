@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { runCoder } from "../../../src/cli/coder/index.ts";
+import { runCoder, tuiAvailable } from "../../../src/cli/coder/index.ts";
 import type { AgentPort } from "../../../src/cli/coder/session.ts";
 import { Terminal } from "../../../src/cli/coder/tty.ts";
 
@@ -44,12 +44,38 @@ function fakeTty() {
   return { input, output, restore };
 }
 
+/**
+ * `tuiAvailable` refuses the full-screen TUI when the environment says it is not
+ * a terminal (`CI`, `XR_CI`, `NO_TUI`, `XR_CLI_PLAIN=1`, `TERM=dumb`). On a
+ * hosted runner `CI=true`, so these tests silently exercised the plain REPL and
+ * timed out waiting for a screen that was never going to be drawn — green
+ * locally, red on every PR. A test that drives the TUI must pin the environment
+ * it needs instead of inheriting the runner's, and restore it afterwards.
+ */
+function forceTuiEnv(): () => void {
+  const keys = ["CI", "XR_CI", "NO_TUI", "XR_CLI_PLAIN", "TERM"] as const;
+  const saved = new Map<string, string | undefined>();
+  for (const key of keys) {
+    saved.set(key, process.env[key]);
+    delete process.env[key];
+  }
+  process.env.TERM = "xterm-256color";
+  return () => {
+    for (const key of keys) {
+      const value = saved.get(key);
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  };
+}
+
 test("a turn streams, renders a summary and exits on ctrl+d", async () => {
   const dir = mkdtempSync(join(tmpdir(), "xr-tui-turn-"));
   const config = join(dir, "cli.json");
   writeFileSync(config, JSON.stringify({ provider: "ollama", model: "qwen2.5:7b" }));
   const tty = fakeTty();
   const term = new Terminal(tty.input);
+  const restoreEnv = forceTuiEnv();
   const agent: AgentPort = {
     async runTask(_task, _mode, overrides) {
       overrides.onStreamEvent?.({ type: "status", status: "generating" });
@@ -59,6 +85,8 @@ test("a turn streams, renders a summary and exits on ctrl+d", async () => {
     },
   };
   try {
+    // Fail loudly here rather than by timing out on a screen that never draws.
+    expect(tuiAvailable({ agent, term })).toBe(true);
     const run = runCoder(
       { print: false, json: false, diffOnly: false, approveAll: false, noHistory: true, noColor: true, cwd: dir, configPath: config },
       { agent, term },
@@ -75,6 +103,7 @@ test("a turn streams, renders a summary and exits on ctrl+d", async () => {
     expect(screen).toContain("16 tok");
     expect(screen).toContain("bye");
   } finally {
+    restoreEnv();
     tty.restore();
     term.stop();
     rmSync(dir, { recursive: true, force: true });
@@ -87,6 +116,7 @@ test("an edit is shown as a numbered diff and needs an explicit yes", async () =
   writeFileSync(config, JSON.stringify({ provider: "ollama", model: "qwen2.5:7b" }));
   const tty = fakeTty();
   const term = new Terminal(tty.input);
+  const restoreEnv = forceTuiEnv();
   let approvals = 0;
   const agent: AgentPort = {
     async runTask(_task, _mode, overrides) {
@@ -107,6 +137,7 @@ test("an edit is shown as a numbered diff and needs an explicit yes", async () =
     },
   };
   try {
+    expect(tuiAvailable({ agent, term })).toBe(true);
     const run = runCoder(
       { print: false, json: false, diffOnly: false, approveAll: false, noHistory: true, noColor: true, cwd: dir, configPath: config },
       { agent, term },
@@ -124,6 +155,7 @@ test("an edit is shown as a numbered diff and needs an explicit yes", async () =
     tty.input.write("\x04");
     expect(await run).toBe(0);
   } finally {
+    restoreEnv();
     tty.restore();
     term.stop();
     rmSync(dir, { recursive: true, force: true });
