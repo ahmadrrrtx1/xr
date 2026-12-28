@@ -61,7 +61,11 @@ describe("Phase 9 · T1/T2 — release.yml is a complete signed release pipeline
   });
 
   test("cosign keyless signing covers SHA256SUMS + tarball + SBOM (public Rekor)", () => {
-    expect(workflow).toContain("cosign sign-blob --yes SHA256SUMS --bundle SHA256SUMS.bundle");
+    // The three signings share one fail-closed helper so a cosign failure prints
+    // its own reason as an annotation (workflow logs are not always reachable);
+    // the helper still signs exactly the checksums, the tarball and the SBOM.
+    expect(workflow).toContain('cosign sign-blob --yes "$1" --bundle "$1.bundle"');
+    expect(workflow).toContain("sign SHA256SUMS");
     expect(workflow).toContain("sbom.cyclonedx.json");
     expect(workflow).toMatch(/sigstore\/cosign-installer@[0-9a-f]{40} # v4\b/); // SHA-pinned (XR-LAUNCH-012); v4.1.2 ratcheted with dependabot PR #196 (2026-10-23)
   });
