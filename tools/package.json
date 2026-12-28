@@ -2,7 +2,7 @@
   "name": "xr-tools",
   "private": true,
   "version": "1.0.0",
-  "description": "XR Phase 28 harnesses \u2014 reference daemon, protocol tests, screenshots, icon generation. Review tooling; never part of the shipped package.",
+  "description": "XR Phase 28 harnesses — reference daemon, protocol tests, screenshots, icon generation. Review tooling; never part of the shipped package.",
   "type": "module",
   "license": "MIT",
   "scripts": {

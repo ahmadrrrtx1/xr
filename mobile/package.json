@@ -3,7 +3,7 @@
   "private": true,
   "version": "28.0.0",
   "type": "module",
-  "description": "XR mobile companion PWA \u2014 local-first, LAN-only, zero telemetry.",
+  "description": "XR mobile companion PWA — local-first, LAN-only, zero telemetry.",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5180",
     "build": "tsc -b && vite build",

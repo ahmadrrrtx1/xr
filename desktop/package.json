@@ -3,7 +3,7 @@
   "version": "1.2.0-preview.7",
   "private": true,
   "type": "module",
-  "description": "XR Desktop \u2014 the AI agent you can actually trust. Tauri v2 + React 18 + Tailwind v4 shell.",
+  "description": "XR Desktop — the AI agent you can actually trust. Tauri v2 + React 18 + Tailwind v4 shell.",
   "scripts": {
     "dev": "vite",
     "engine": "bun run scripts/dev-engine.ts",
