@@ -12,7 +12,7 @@
  * Before Phase 2 there were four entry points into agent execution:
  *
  *   src/services/agent-service.ts:258   ← the intended one
- *   src/interfaces/shell/app.ts:564     ← direct runAgent()
+ *   src/interfaces/shell/app.ts:564     ← direct runAgent()  (Shell retired)
  *   src/telegram/bot.ts:179             ← direct runAgent()
  *   src/voice/pipeline.ts:155           ← direct runAgent()
  *

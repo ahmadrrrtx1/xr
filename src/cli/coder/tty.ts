@@ -11,74 +11,20 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFi
 import { dirname } from "node:path";
 import { style } from "./style.ts";
 
-export interface Key {
-  /** Normalized name: "enter", "backspace", "left", "ctrl-c", "a", … */
-  name: string;
-  /** The printable character, when the key is a character. */
-  char?: string;
-}
+import { KeyParser, parseKeys, type Key } from "../tui/keys.ts";
+
+export type { Key };
+export { parseKeys };
 
 type KeyHandler = (key: Key) => void;
-
-const SEQUENCES: Record<string, string> = {
-  "\x1b[A": "up",
-  "\x1b[B": "down",
-  "\x1b[C": "right",
-  "\x1b[D": "left",
-  "\x1bOA": "up",
-  "\x1bOB": "down",
-  "\x1bOC": "right",
-  "\x1bOD": "left",
-  "\x1b[H": "home",
-  "\x1b[F": "end",
-  "\x1bOH": "home",
-  "\x1bOF": "end",
-  "\x1b[1~": "home",
-  "\x1b[4~": "end",
-  "\x1b[3~": "delete",
-  "\x1b[Z": "shift-tab",
-};
-
-/** Split a raw stdin chunk into keys. Unknown escape sequences are dropped. */
-export function parseKeys(chunk: string): Key[] {
-  const keys: Key[] = [];
-  let i = 0;
-  while (i < chunk.length) {
-    if (chunk[i] === "\x1b") {
-      const seq3 = chunk.slice(i, i + 3);
-      const seq4 = chunk.slice(i, i + 4);
-      if (SEQUENCES[seq3]) {
-        keys.push({ name: SEQUENCES[seq3]! });
-        i += 3;
-        continue;
-      }
-      if (SEQUENCES[seq4]) {
-        keys.push({ name: SEQUENCES[seq4]! });
-        i += 4;
-        continue;
-      }
-      // Alt+key or an unknown sequence: skip the escape introducer.
-      i += 1;
-      continue;
-    }
-    const ch = chunk[i]!;
-    const code = ch.charCodeAt(0);
-    i += 1;
-    if (ch === "\r" || ch === "\n") keys.push({ name: "enter" });
-    else if (ch === "\x7f" || ch === "\b") keys.push({ name: "backspace" });
-    else if (ch === "\t") keys.push({ name: "tab" });
-    else if (code >= 1 && code <= 26) keys.push({ name: `ctrl-${String.fromCharCode(code + 96)}` });
-    else if (code >= 32) keys.push({ name: "char", char: ch });
-  }
-  return keys;
-}
 
 export class Terminal {
   private handlers = new Set<KeyHandler>();
   private raw = false;
   private started = false;
+  private parser = new KeyParser();
   private readonly onData = (chunk: Buffer | string): void => {
-    for (const key of parseKeys(typeof chunk === "string" ? chunk : chunk.toString("utf8"))) {
+    for (const key of this.parser.feed(typeof chunk === "string" ? chunk : chunk.toString("utf8"))) {
       for (const h of [...this.handlers]) h(key);
     }
   };

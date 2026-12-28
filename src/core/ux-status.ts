@@ -38,12 +38,10 @@
  * Canonical run-lifecycle status ids.
  *
  * Emission points (all verified against `cc37607`):
- *   preparing            src/interfaces/shell/app.ts — provider build + health pre-flight
- *                        (deliberately NOT emitted by the chat route: preflight and
- *                        lane acquisition complete BEFORE the SSE stream opens, so a
- *                        "preparing" event there would describe work the client can
- *                        never observe. The route's immediate `provider_selection`
- *                        ack is the honest first event.)
+ *   preparing            reserved by design: preflight completes BEFORE a stream
+ *                        opens, so a "preparing" event would describe work the
+ *                        client can never observe. The immediate
+ *                        `provider_selection` ack is the honest first event.
  *   provider_selection   src/daemon/routes/chat.routes.ts — routing decision published
  *   provider_ready       src/core/agent.ts — provider resolved for the loop
  *   generating           src/core/agent.ts — a model turn is in flight

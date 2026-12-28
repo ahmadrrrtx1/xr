@@ -134,10 +134,10 @@ export function showHelp(topic?: string, opts?: { all?: boolean }): void {
   console.log(`  ${xrBold("Quick start")}`);
   console.log(`  ${xrDim("─".repeat(46))}`);
   console.log(`  ${xrCyan("xr onboarding")}               ${xrDim("first-time setup wizard")}`);
-  console.log(`  ${xrCyan("xr")}                          ${xrDim("coding REPL in this folder")}`);
+  console.log(`  ${xrCyan("xr")}                          ${xrDim("interactive coding agent in this folder")}`);
   console.log(`  ${xrCyan('xr "write a hello world"')}    ${xrDim("run a coding task (one-shot)")}`);
   console.log(`  ${xrCyan('xr -p "explain src/cli"')}     ${xrDim("read-only answer, no edits")}`);
-  console.log(`  ${xrCyan("xr shell")}                     ${xrDim("open the fullscreen Shell")}`);
+  console.log(`  ${xrCyan("xr shell")}                     ${xrDim("alias of xr (legacy fullscreen Shell retired)")}`);
   console.log(`  ${xrCyan("xr serve")}                    ${xrDim("start Control Center (web)")}`);
   console.log(`  ${xrCyan("xr doctor")}                   ${xrDim("system health check")}`);
   console.log();
@@ -145,7 +145,7 @@ export function showHelp(topic?: string, opts?: { all?: boolean }): void {
   console.log(`  ${xrDim("─".repeat(46))}`);
   console.log(`  ${xrCyan("xr providers set <id> [model]")} ${xrDim("primary route (e.g. ollama qwen2.5:7b)")}`);
   console.log(`  ${xrCyan("xr models set <runtime> <model>")} ${xrDim("local runtime selection")}`);
-  console.log(`  ${xrDim("Shell: Alt+P · /model <provider> [model]  ·  status bar always shows active model")}`);
+  console.log(`  ${xrDim("In the agent: /model · /provider · /cost  ·  status line always shows the active model")}`);
   console.log();
 
   const byGroup = catalogByGroup(Boolean(opts?.all));
@@ -361,18 +361,19 @@ const TOPIC_HANDLERS: Record<string, () => void> = {
 
 function topicShell(): void {
   banner();
-  heading("XR Shell");
-  console.log(`  The Shell is the terminal-native fullscreen experience.`);
-  console.log(`  (Internal name “TUI” is never shown to users.)\n`);
-  console.log(`  Start:  ${xrCyan("xr")}  or  ${xrCyan("xr --tui")}\n`);
+  heading("XR coding agent (terminal)");
+  console.log(`  The fullscreen Shell was retired. \`xr\` now opens one interactive`);
+  console.log(`  coding-agent surface; \`xr shell\`, \`xr tui\` and \`xr --tui\` are kept`);
+  console.log(`  as aliases so existing scripts keep working.`);
+  console.log(`  Start:  ${xrCyan("xr")}  or  ${xrCyan("xr shell")}\n`);
   console.log(`  ${xrBold("Essentials")}`);
-  console.log(`  ${xrDim("  ·")} Composer always ready — type natural language or /commands`);
-  console.log(`  ${xrDim("  ·")} ${xrCyan("Ctrl+K")} command palette`);
-  console.log(`  ${xrDim("  ·")} ${xrCyan("g")} then ${xrCyan("d/c/s/w/r/…")} go-to navigation`);
-  console.log(`  ${xrDim("  ·")} ${xrCyan("?")} contextual keyboard help`);
-  console.log(`  ${xrDim("  ·")} Status bar: workspace · mode · provider/model · spend · audit`);
-  console.log(`  ${xrDim("  ·")} Modes: agent / plan / ask (Shift+Tab cycles)\n`);
-  tip("Open Control Center anytime: xr serve");
+  console.log(`  ${xrDim("  ·")} Composer: Enter sends, Ctrl+J / Alt+Enter adds a line`);
+  console.log(`  ${xrDim("  ·")} ${xrCyan("/")} slash commands: /model /provider /cost /diff /context /help`);
+  console.log(`  ${xrDim("  ·")} ${xrCyan("@file")} attaches a file; ${xrCyan("@dir/")} a folder; ${xrCyan("@file:10-40")} lines`);
+  console.log(`  ${xrDim("  ·")} Approvals show a numbered diff before anything is written`);
+  console.log(`  ${xrDim("  ·")} Esc / Ctrl+C cancels the running turn; Ctrl+D quits`);
+  console.log(`  ${xrDim("  ·")} Status line: model · provider · branch · tokens · spend · approvals\n`);
+  tip("Non-interactive use is unchanged: xr -p \"…\", xr \"…\" --json, or piped stdin");
   console.log();
 }
 

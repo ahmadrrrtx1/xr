@@ -2,7 +2,7 @@
  * XR 3.1 — UI subsystem public API
  *
  * Import from here for the full design system + terminal primitives.
- * Safe in CLI, Shell (TUI), and daemon contexts.
+ * Safe in CLI, TUI and daemon contexts.
  */
 
 // Canonical tokens
@@ -76,16 +76,6 @@ export {
   centerBlock,
   sliceVisible,
 } from "./ansi.ts";
-
-// Terminal engine
-export {
-  Terminal,
-  parseKey,
-  type KeyEvent,
-  type KeyName,
-  type RegionId,
-  type FrameBuffer,
-} from "./terminal.ts";
 
 // Design primitives (TUI-oriented)
 export {

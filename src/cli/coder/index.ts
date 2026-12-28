@@ -82,6 +82,8 @@ export interface CoderRequest {
   maxSteps?: number;
   /** Token budget for the whole task (`--max-tokens`); the engine stops the task when it is spent. */
   maxTokens?: number;
+  /** Reached through the retired `xr shell` / `--tui` route: alias to the coding agent. */
+  legacyShell?: boolean;
 }
 
 export interface CoderDeps {
@@ -191,6 +193,17 @@ export function coderRequestError(req: Pick<CoderRequest, "budget" | "maxTokens"
   return undefined;
 }
 
+/**
+ * The TUI needs a real terminal on both ends. When it is not available the
+ * caller falls back to the plain line REPL — never to a half-drawn screen.
+ */
+export function tuiAvailable(deps: CoderDeps): boolean {
+  if (!deps.term.isTTY || !process.stdout.isTTY) return false;
+  if (process.env.XR_CLI_PLAIN === "1" || process.env.TERM === "dumb" || process.env.NO_TUI === "1") return false;
+  if (process.env.CI === "true" || process.env.CI === "1" || process.env.XR_CI === "1") return false;
+  return true;
+}
+
 export async function runCoder(req: CoderRequest, deps: CoderDeps): Promise<number> {
   const contractError = coderRequestError(req);
   if (contractError) {
@@ -273,7 +286,44 @@ export async function runCoder(req: CoderRequest, deps: CoderDeps): Promise<numb
   const statusToStderr = !process.stdout.isTTY || req.json;
   const ui: CoderUI = req.json ? new JsonUI() : new TtyUI(deps.term, statusToStderr);
 
+  if (req.legacyShell && !isRepl) {
+    err(style.dim("› xr shell / --tui now runs the coding agent; the fullscreen Shell was retired."));
+  }
+
   if (isRepl) {
+    const legacyNotice = req.legacyShell
+      ? "xr shell / --tui now opens this coding agent; the fullscreen Shell was retired."
+      : undefined;
+    // The interactive TUI is the default on a real terminal. Plain line mode
+    // stays available for dumb terminals, CI, and XR_CLI_PLAIN=1 (scripts and
+    // accessibility setups that want a strictly linear transcript).
+    if (tuiAvailable(deps)) {
+      const { runTui } = await import("../tui/app.ts"); // static literal — compile-safe
+      return runTui({
+        term: deps.term,
+        agent: deps.agent,
+        ...(deps.consent ? { consent: deps.consent } : {}),
+        cwd,
+        settings: { ...settings },
+        tools,
+        permissions: cfg.permissions ?? {},
+        systemPrompt,
+        mode,
+        ...(req.budget !== undefined ? { budget: req.budget } : {}),
+        ...(req.maxTokens !== undefined ? { maxTokens: req.maxTokens } : {}),
+        dryRun: req.dryRun ?? false,
+        diffOnly: req.diffOnly,
+        noHistory: req.noHistory,
+        files,
+        git,
+        project,
+        rules,
+        ...(providerHint ? { providerHint } : {}),
+        ...(legacyNotice ? { legacyNotice } : {}),
+        historyPath: historyPath(),
+        config: cfg,
+      });
+    }
     return runRepl({ req, deps, ui, cwd, settings, tools, mode, rules, permissions: cfg.permissions ?? {}, systemPrompt, git, files, project, providerHint });
   }
 

@@ -227,7 +227,7 @@ flowchart TB
     subgraph S["SURFACES"]
         direction LR
         CLI["xr task<br/><small>src/commands</small>"]
-        SH["Shell + TUI<br/><small>src/interfaces</small>"]
+        SH["Coding agent TUI<br/><small>src/cli/tui</small>"]
         TG["Telegram<br/><small>src/telegram</small>"]
         DA["xr serve<br/><small>src/daemon · 127.0.0.1</small>"]
     end
@@ -294,7 +294,7 @@ flowchart TD
 ```
 
 A run ends `success`, `failed`, or `cancelled` — **never a fake completion**. Cancellation is
-cooperative and real: in the Shell, `Ctrl+C`/`Esc` stop the current run (a pending approval is
+cooperative and real: in the coding agent, `Ctrl+C`/`Esc` stop the current run (a pending approval is
 denied fail-closed first); `xr run` maps the first `SIGINT` to a cooperative wrap and exits
 `130`, a second forces exit. When an action genuinely cannot be interrupted, XR stamps the
 honest outcome instead of claiming it stopped cleanly.
@@ -630,7 +630,7 @@ XR's differentiator is that its claims are checked by machines on every PR.
 | `bun test` + parity suite | **5,934 pass / 70 skip / 0 fail across 592 files** (root `bun test` scope; measured locally on Linux x64 with bun 1.4.2 at `c0f9376c`, 2026-12-05 — see [docs/release/TEST-BASELINE.json](docs/release/TEST-BASELINE.json); refresh step: [RELEASING.md §1g](docs/release/RELEASING.md)); one computation authority (`scripts/platform-parity.ts`) executed per OS on Linux/macOS/Windows via segmented runs with crash-class retry and file-level culprit attribution |
 | `release:check` + `claim-lint` | version identity stamped everywhere; every public claim has evidence; prohibited/supervised terms fail the build |
 | `baseline:inventory` | source-derived repository inventory regenerated and compared |
-| `boundaries` + `ownership:check` + `size-gate` | layering, area ownership, per-file size discipline (waivers explicit) **and a <!-- XR:TREE-CEILING -->177,000<!-- /XR:TREE-CEILING -->-LOC ceiling on the whole tree** |
+| `boundaries` + `ownership:check` + `size-gate` | layering, area ownership, per-file size discipline (waivers explicit) **and a <!-- XR:TREE-CEILING -->177,500<!-- /XR:TREE-CEILING -->-LOC ceiling on the whole tree** |
 | `claim-lint` constitution gate | every `Article N` cited anywhere in `src/`, `test/`, `scripts/`, `.github/` exists in [`docs/CONSTITUTION.md`](docs/CONSTITUTION.md) |
 | `api:schema:check` + `client:check` + `api:compat` | daemon OpenAPI schema, generated client, compatibility |
 | `channel:check` | channel configs match the release manifest |

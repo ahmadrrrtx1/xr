@@ -16,8 +16,10 @@
 #     → provenance      SLSA3 via slsa-github-generator over assemble's real
 #                       output digests (outputs.digests — wired, not assumed)
 #     → npm             OIDC trusted publishing, dist-tag latest|beta
-#     → docker          GHCR multi-arch image + buildx SLSA/SBOM attestations
-#                       + cosign image signature
+#     → docker          OPT-IN ONLY (inputs.docker, default false): GHCR
+#                       multi-arch image + buildx SLSA/SBOM attestations
+#                       + cosign image signature. npm-only promotions must not
+#                       publish a container channel by accident.
 #     → channels        channel manifests stamped FROM THE SIGNED SHA256SUMS
 #                       (channel:check drift gate blocks any out-of-sync config)
 #
@@ -34,6 +36,10 @@ on:
     inputs:
       publish:
         description: "Owner-authorized promotion of a verified tagged draft (false prepares only)"
+        type: boolean
+        default: false
+      docker:
+        description: "Also publish the GHCR container image (leave false for npm-only releases)"
         type: boolean
         default: false
 
@@ -494,7 +500,7 @@ jobs:
   # ── 7. Docker channel (GHCR, attestations, cosign) ────────────────────────
   publish-docker:
     name: Publish Docker (GHCR + cosign sign)
-    if: github.ref_type == 'tag' && github.event_name == 'workflow_dispatch' && inputs.publish
+    if: github.ref_type == 'tag' && github.event_name == 'workflow_dispatch' && inputs.publish && inputs.docker
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     needs: [assemble, sign, release, verify-release, journey, supply-chain, promote]

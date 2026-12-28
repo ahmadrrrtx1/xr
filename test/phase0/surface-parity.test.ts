@@ -114,21 +114,35 @@ describe("Phase 0 · T8 / Phase 2 · T1 — extensibility parity across surfaces
     expect(offered.some((n) => n.includes("echo"))).toBe(true);
   });
 
-  test("PHASE 2: all three interactive surfaces execute through the envelope", async () => {
+  test("PHASE 2: every interactive surface executes through the shared authority", async () => {
     // Regression guard for the exact Phase-0 defect, restated in Phase-2 terms:
-    // the three surfaces must reach execution through the shared envelope entry
-    // and must NOT construct an agent run themselves.
-    const surfaces = [
-      "src/interfaces/shell/app.ts",
-      "src/telegram/bot.ts",
-      "src/voice/pipeline.ts",
-    ];
-    for (const rel of surfaces) {
+    // no surface may construct an agent run itself.
+    //
+    // The bot and voice surfaces hold their own store, so they enter through
+    // `executeOnSurface`. The terminal surfaces (the coding-agent TUI and its
+    // plain fallback) hold no store at all: they compose `CoderSession`, whose
+    // `AgentPort` is `AgentService` (kernel token) and therefore the canonical
+    // execution envelope. Both are asserted here so neither can quietly fork.
+    const storeSurfaces = ["src/telegram/bot.ts", "src/voice/pipeline.ts"];
+    for (const rel of storeSurfaces) {
       const source = await Bun.file(join(REPO_ROOT, rel)).text();
       expect(source).toContain("executeOnSurface");
       // The Phase-0 bridge and the direct loop call are both gone.
       expect(source).not.toContain("resolveExtensibility");
       expect(source).not.toContain("runAgent(");
     }
+
+    const terminalSurfaces = ["src/cli/tui/app.ts", "src/cli/coder/index.ts"];
+    for (const rel of terminalSurfaces) {
+      const source = await Bun.file(join(REPO_ROOT, rel)).text();
+      expect(source).toContain("CoderSession");
+      expect(source).not.toContain("runAgent(");
+      expect(source).not.toContain("runAgentLoop(");
+    }
+
+    // The session is a thin policy/UI adapter over the engine's AgentPort.
+    const session = await Bun.file(join(REPO_ROOT, "src/cli/coder/session.ts")).text();
+    expect(session).toContain("this.agent.runTask(");
+    expect(session).not.toContain("runAgent(");
   });
 });

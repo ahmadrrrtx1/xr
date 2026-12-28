@@ -185,7 +185,7 @@ describe("Phase 2 · seam integrity (regression census)", () => {
     // The surfaces that answer approvals must reference the approval store.
     const surfaces = [
       "src/telegram/bot.ts",
-      "src/interfaces/shell/app.ts",
+      "src/cli/coder/consent.ts",
       "src/daemon/routes/chat.routes.ts",
       "src/daemon/routes/approvals.routes.ts",
       "src/services/agent-service.ts",

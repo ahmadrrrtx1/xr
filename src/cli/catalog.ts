@@ -87,19 +87,19 @@ export const CATALOG: CatalogEntry[] = [
   // ── Get started ───────────────────────────────────────────────────────────
   {
     name: "shell",
-    description: "open the fullscreen XR Shell (bare xr opens the coding REPL)",
-    usage: "xr [shell|--tui|tui]",
+    description: "open the interactive coding agent (alias of bare `xr`; the fullscreen Shell was retired)",
+    usage: "xr [shell|tui|--tui]",
     group: "start",
     glyph: "terminal",
     aliases: ["tui", "--tui"],
     needsKernel: false,
     fastPath: true,
     examples: [
-      { cmd: "xr", description: "open Shell" },
-      { cmd: "xr --tui", description: "explicit Shell alias" },
+      { cmd: "xr", description: "open the coding agent" },
+      { cmd: "xr shell", description: "legacy alias for xr (the fullscreen Shell was retired)" },
     ],
-    related: ["serve", "run", "onboarding"],
-    topics: ["shell", "tui", "start"],
+    related: ["serve", "run", "doctor"],
+    topics: ["shell", "tui", "chat", "agent", "start"],
   },
   {
     name: "serve",

@@ -378,13 +378,11 @@ export async function runEnvironmentAction(
     observationNote = { ref: request.observationRef, confidence: check.observation.confidence, stale: false };
   }
 
-  // 5. Capability gate — fail closed on unsupported platforms, never degrade silently.
-  const capReason = await capabilityBlock(env, action);
-  if (capReason) {
-    return finishFor("blocked", capReason, assessment);
-  }
-
-  // 6. Voice gate (§7.5): confidence threshold, confirmation policy, stronger channel.
+  // 5. Voice gate (§7.5): confidence threshold, confirmation policy, stronger channel.
+  //    This is a POLICY refusal, so it is decided before the platform probe: a
+  //    "never-execute-risky" voice request must read as a policy denial even on
+  //    a host that happens to be missing the launcher, and must not change its
+  //    answer depending on whether some earlier call warmed the capability cache.
   let voiceDecision: VoiceGateDecision | undefined;
   if (request.sourceActor === "voice") {
     const vcfg = getEnvironmentConfig()?.voice;
@@ -399,6 +397,14 @@ export async function runEnvironmentAction(
       auditPrivacyBlock(store, "voice_gate", voiceDecision.reason ?? "voice gate refused");
       return finishFor("denied", voiceDecision.reason ?? "voice gate refused", assessment, undefined, voiceDecision.spokenRefusal);
     }
+  }
+
+  // 6. Capability gate — fail closed on unsupported platforms, never degrade silently.
+  //    Runs only for actions the policy layer allowed, so a refusal here means
+  //    "this host cannot do it", never "the user was not allowed to ask".
+  const capReason = await capabilityBlock(env, action);
+  if (capReason) {
+    return finishFor("blocked", capReason, assessment);
   }
 
   // 7. Session (browser actions REQUIRE an isolated governed session).
