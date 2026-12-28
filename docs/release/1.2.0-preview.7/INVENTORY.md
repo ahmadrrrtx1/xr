@@ -1,13 +1,13 @@
 # XR 1.2.0-preview.7 Repository Inventory
 
-Generated: 2026-12-28T09:04:54.964Z
+Generated: 2026-12-28T10:02:13.690Z
 
 ## Summary
 
 | Area | Count |
 |---|---:|
 | Source files | 816 |
-| Test files | 599 |
+| Test files | 600 |
 | CLI commands | 44 |
 | Daemon routes | 325 |
 | Providers | 26 |

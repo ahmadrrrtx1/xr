@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28T09:04:54.964Z",
+  "generatedAt": "2026-12-28T10:02:13.690Z",
   "version": {
     "name": "@rrrtx/xr",
     "version": "1.2.0-preview.7",
@@ -70,7 +70,7 @@
   },
   "counts": {
     "sourceFiles": 816,
-    "testFiles": 599,
+    "testFiles": 600,
     "cliCommands": 44,
     "daemonRoutes": 325,
     "providers": 26,
@@ -1560,6 +1560,7 @@
     "test/supply-chain/audit-parser.test.ts",
     "test/supply-chain/chrono-advisory.test.ts",
     "test/supply-chain/cookie-advisory.test.ts",
+    "test/supply-chain/dec-2026-advisory-wave.test.ts",
     "test/supply-chain/desktop-lint-advisory.test.ts",
     "test/supply-chain/dev-toolchain-advisories.test.ts",
     "test/supply-chain/hono-advisory.test.ts",
