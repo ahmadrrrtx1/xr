@@ -88,7 +88,10 @@ describe("windows-arm64 legs resolve Bun from PATH, not a profile path", () => {
     test(`${job}: installs native bun-windows-aarch64 checksum-verified`, () => {
       const install = step(job, "Install native bun-windows-aarch64 (windows-11-arm)");
       expect(install.text).toContain("if: matrix.runsOn == 'windows-11-arm'");
-      expect(install.text).toContain("shell: bash");
+      // PowerShell since 2026-12-28: the windows-11-arm image stopped shipping
+      // unzip/sha256sum for Git Bash, and the bash version exited 127 before it
+      // could install anything. The guarantees below are unchanged.
+      expect(install.text).toContain("shell: pwsh");
       // The real native archive from the release matching the single pin.
       expect(install.text).toContain("bun-windows-aarch64.zip");
       expect(install.text).toContain(".bun-version");
@@ -97,7 +100,7 @@ describe("windows-arm64 legs resolve Bun from PATH, not a profile path", () => {
       expect(install.text).toContain("checksum mismatch");
       // The extracted runtime — not a profile directory — goes on PATH.
       expect(install.text).toContain(
-        'echo "$RUNNER_TEMP/bun/bun-windows-aarch64" >> "$GITHUB_PATH"',
+        'Write-Output "$dir/bun-windows-aarch64" | Out-File -FilePath $env:GITHUB_PATH',
       );
       // No archive version may be pinned inline.
       expect(install.text).not.toMatch(/bun-v\d+\.\d+\.\d+/);
