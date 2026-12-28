@@ -17,13 +17,6 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile --ignore-scripts
-      - name: Upload SARIF
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with:
-          name: osv-sarif
-          path: osv-results.sarif
-          if-no-files-found: warn
       - name: OSV scan (report only)
         run: |
           curl -fsSL -o /tmp/osv-scanner \
@@ -60,3 +53,10 @@ jobs:
           print(f"total findings: {n}")
           PY
           echo "scanner-exit=$code"
+      - name: Upload SARIF
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: osv-sarif
+          path: osv-results.sarif
+          if-no-files-found: warn
