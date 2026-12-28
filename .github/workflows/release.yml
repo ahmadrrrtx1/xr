@@ -513,13 +513,22 @@ jobs:
           path: audited
       - name: Publish with provenance (prerelease → beta dist-tag)
         run: |
+          set -o pipefail
           [ "$(npm --version)" = "12.2.1" ] || { echo "::error::npm 12.2.1 is not first on PATH (got $(npm --version))"; exit 1; }
           mapfile -t packs < <(find audited -type f -name 'rrrtx-xr-*.tgz')
           [ "${#packs[@]}" -eq 1 ] || { echo "::error::exactly one audited npm payload required"; exit 1; }
-          if [ "${{ needs.assemble.outputs.prerelease }}" = "true" ]; then
-            npm publish "${packs[0]}" --provenance --access public --tag beta
-          else
-            npm publish "${packs[0]}" --provenance --access public --tag candidate
+          if [ "${{ needs.assemble.outputs.prerelease }}" = "true" ]; then dist=beta; else dist=candidate; fi
+          # Echo the registry's own words back as an annotation: `npm publish`
+          # exits 1 with the reason only in the step log, and a failed promotion
+          # is exactly when that log is hardest to reach (v1.2.0-preview.7).
+          log="$RUNNER_TEMP/npm-publish.log"
+          if ! npm publish "${packs[0]}" --provenance --access public --tag "$dist" 2>&1 | tee "$log"; then
+            reason="$(grep -E 'npm (error|ERR!)' "$log" | tail -6 | tr '\n' '|' | cut -c1-800)"
+            echo "::error::npm publish (dist-tag $dist) failed: ${reason:-no npm error line captured}"
+            if grep -qiE 'trusted publisher|475|E404|ENEEDAUTH|not authorized|404' "$log"; then
+              echo "::error::this is an OIDC binding problem, not a package problem: confirm https://www.npmjs.com/package/@rrrtx/xr/access lists Trusted Publisher repository $GITHUB_REPOSITORY (a repository rename silently invalidates it), workflow .github/workflows/release.yml, environment npm-publish."
+            fi
+            exit 1
           fi
 
   # ── 7. Docker channel (GHCR, attestations, cosign) ────────────────────────
