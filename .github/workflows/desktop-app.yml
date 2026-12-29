@@ -663,30 +663,22 @@ jobs:
             desktop/src-tauri/${{ matrix.targetDir }}/bundle/nsis/*-setup.exe.sig
 
   journey:
-    name: Desktop journey — ${{ matrix.slug }} on ${{ matrix.runsOn }}
+    name: Desktop journey — ${{ matrix.leg.slug }} on ${{ matrix.leg.runsOn }}
     needs: [bundle]
-    runs-on: ${{ matrix.runsOn }}
+    runs-on: ${{ matrix.leg.runsOn }}
     timeout-minutes: 45
     # Windows ARM64 is reported, not gating (D4/D7).
-    continue-on-error: ${{ matrix.slug == 'windows-arm64' }}
-    # macOS 15 on Apple silicon is skipped on pull requests for the same reason
-    # as journey.yml: that image's arm64 pool never granted a hosted runner on
-    # 2026-12-28/29, and a journey that never starts fails the Desktop gate. PRs
-    # still cover both macOS architectures via macos-26 and macos-15-intel.
-    if: github.event_name != 'pull_request' || matrix.runsOn != 'macos-15'
+    continue-on-error: ${{ matrix.leg.slug == 'windows-arm64' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { slug: linux-x64, runsOn: ubuntu-22.04, webdriver: true }
-          - { slug: linux-x64, runsOn: ubuntu-24.04, webdriver: true }
-          - { slug: windows-x64, runsOn: windows-latest, webdriver: true }
-          # No arm64 msedgedriver from msedgedriver-tool: launch + sidecar only.
-          - { slug: windows-arm64, runsOn: windows-11-arm, webdriver: false }
-          - { slug: darwin-arm64, runsOn: macos-26, webdriver: false }
-          - { slug: darwin-arm64, runsOn: macos-15, webdriver: false }
-          # The cross-built Intel bundle, run natively on Intel hardware.
-          - { slug: darwin-x64, runsOn: macos-15-intel, webdriver: false }
+        # macOS 15 on Apple silicon is requested for release-grade events only:
+        # that image's arm64 pool never granted a hosted runner on 2026-12-28/29
+        # ("the job was not acquired by Runner of type hosted"), and a journey
+        # that never starts fails the Desktop gate with nothing wrong in the code.
+        # Pull requests still cover both macOS architectures — macos-26 is arm64,
+        # macos-15-intel is x64 — and main/tags/dispatch keep the full set.
+        leg: ${{ github.event_name == 'pull_request' && fromJSON('[{"slug":"linux-x64","runsOn":"ubuntu-22.04","webdriver":true},{"slug":"linux-x64","runsOn":"ubuntu-24.04","webdriver":true},{"slug":"windows-x64","runsOn":"windows-latest","webdriver":true},{"slug":"windows-arm64","runsOn":"windows-11-arm","webdriver":false},{"slug":"darwin-arm64","runsOn":"macos-26","webdriver":false},{"slug":"darwin-x64","runsOn":"macos-15-intel","webdriver":false}]') || fromJSON('[{"slug":"linux-x64","runsOn":"ubuntu-22.04","webdriver":true},{"slug":"linux-x64","runsOn":"ubuntu-24.04","webdriver":true},{"slug":"windows-x64","runsOn":"windows-latest","webdriver":true},{"slug":"windows-arm64","runsOn":"windows-11-arm","webdriver":false},{"slug":"darwin-arm64","runsOn":"macos-26","webdriver":false},{"slug":"darwin-arm64","runsOn":"macos-15","webdriver":false},{"slug":"darwin-x64","runsOn":"macos-15-intel","webdriver":false}]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -696,12 +688,12 @@ jobs:
         # "Unable to locate executable file:
         # <profile>\.bun\bin\bun.exe". The native arm64 runtime is
         # installed checksum-verified below instead.
-        if: matrix.runsOn != 'windows-11-arm'
+        if: matrix.leg.runsOn != 'windows-11-arm'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
       - name: Install native bun-windows-aarch64 (windows-11-arm)
-        if: matrix.runsOn == 'windows-11-arm'
+        if: matrix.leg.runsOn == 'windows-11-arm'
         # PowerShell, not bash: the windows-11-arm image does not ship the Git
         # Bash tools this step assumed (unzip/sha256sum), which exited 127 and
         # took the whole native lane down from 2026-12-24. Everything below is a
@@ -727,7 +719,7 @@ jobs:
           Get-ChildItem -Path $dir | Select-Object Name, Length | Format-Table | Out-String | Write-Output
           Write-Output "$dir/bun-windows-aarch64" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - name: Diagnose Bun resolution (windows-11-arm)
-        if: matrix.runsOn == 'windows-11-arm'
+        if: matrix.leg.runsOn == 'windows-11-arm'
         shell: bash
         run: |
           set -eu
@@ -746,7 +738,7 @@ jobs:
       - name: Download the bundle built by the bundle job
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: xr-desktop-${{ matrix.slug }}
+          name: xr-desktop-${{ matrix.leg.slug }}
           path: bundles
       - name: WebDriver prerequisites (Linux — WebKitWebDriver + Xvfb + tauri-driver)
         if: runner.os == 'Linux'
@@ -755,7 +747,7 @@ jobs:
           sudo apt-get install -y webkit2gtk-driver xvfb
           cargo install tauri-driver --locked --version 2.1.0
       - name: WebDriver prerequisites (Windows x64 — matching msedgedriver + tauri-driver)
-        if: runner.os == 'Windows' && matrix.webdriver
+        if: runner.os == 'Windows' && matrix.leg.webdriver
         shell: pwsh
         run: |
           cargo install --git https://github.com/chippers/msedgedriver-tool --rev 8c4b34f51b45f5cf08013366d703de464ab871d1 --locked
@@ -780,15 +772,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          wd=""; [ "${{ matrix.webdriver }}" = "true" ] && wd="--webdriver"
+          wd=""; [ "${{ matrix.leg.webdriver }}" = "true" ] && wd="--webdriver"
           # shellcheck disable=SC2206 # $wd is empty or the single word --webdriver; unquoted on purpose
-          run=(bun run scripts/journey/desktop-journey.ts --slug "${{ matrix.slug }}" --bundles bundles $wd --evidence "evidence/desktop-${{ matrix.slug }}-${{ matrix.runsOn }}.json")
+          run=(bun run scripts/journey/desktop-journey.ts --slug "${{ matrix.leg.slug }}" --bundles bundles $wd --evidence "evidence/desktop-${{ matrix.leg.slug }}-${{ matrix.leg.runsOn }}.json")
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
       - name: Upload journey evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: journey-evidence-desktop-${{ matrix.slug }}-${{ matrix.runsOn }}
+          name: journey-evidence-desktop-${{ matrix.leg.slug }}-${{ matrix.leg.runsOn }}
           path: evidence/*.json
           if-no-files-found: warn
 

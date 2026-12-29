@@ -2,29 +2,47 @@ import { test, expect } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-const PR_MACOS15_GUARD = "github.event_name != 'pull_request' || matrix.runsOn != 'macos-15'";
+type DesktopLeg = { slug: string; runsOn: string };
+
+/** Every `fromJSON('[...]')` matrix list, in file order: PR first, release second. */
+function matrixLists<T>(source: string): T[] {
+  return [...source.matchAll(/fromJSON\('(\[[^']*\])'\)/g)].map((m) => JSON.parse(m[1]!) as T);
+}
+
+/** The two event-conditioned lists every matrix in this policy must declare. */
+function prAndRelease<T>(source: string, what: string): [T, T] {
+  const lists = matrixLists<T>(source);
+  expect(lists.length, `${what} declares a PR matrix and a release matrix`).toBe(2);
+  return [lists[0]!, lists[1]!];
+}
+
+const legs = (list: DesktopLeg[]) => list.map((leg) => `${leg.slug}@${leg.runsOn}`);
 
 test("journeys keep supported macOS arm64 and Intel legs without retired runners", () => {
   const cli = readFileSync(".github/workflows/journey.yml", "utf8");
   const desktop = readFileSync(".github/workflows/desktop-app.yml", "utf8");
 
-  // Every supported image is still requested (main, tags and dispatch keep the
-  // full matrix; the CLI journey documents the retired-runner policy for 14).
-  for (const runner of ["macos-26", "macos-15", "macos-15-intel"]) expect(cli).toContain(runner);
+  // macOS 15 on Apple silicon is requested for release-grade events only:
+  // GitHub's macos-15 arm64 pool starved every pull-request attempt on
+  // 2026-12-28/29, and a leg that never acquires a runner fails the gate with
+  // nothing wrong in the code. Both macOS architectures stay covered on pull
+  // requests (macos-26 is arm64, macos-15-intel is x64); main, tags and dispatch
+  // keep every image.
+  const [cliPr, cliRelease] = prAndRelease<string[]>(cli, "journey.yml");
+  expect(cliPr, "journey PR matrix").toContain("macos-26");
+  expect(cliPr).toContain("macos-15-intel");
+  expect(cliPr).not.toContain("macos-15");
+  expect(cliRelease, "journey release matrix").toContain("macos-26");
+  expect(cliRelease).toContain("macos-15");
+  expect(cliRelease).toContain("macos-15-intel");
 
-  // macOS 15 on Apple silicon is skipped on pull requests: GitHub's macos-15
-  // arm64 pool starved every attempt on 2026-12-28/29, and a journey that never
-  // acquires a runner fails the gate with nothing wrong in the code. Both macOS
-  // architectures stay covered by macos-26 (arm64) and macos-15-intel (x64).
-  expect(cli, "CLI journey PR guard").toContain(PR_MACOS15_GUARD);
-  expect(desktop, "desktop journey PR guard").toContain(PR_MACOS15_GUARD);
-  expect(cli.match(new RegExp(PR_MACOS15_GUARD.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"))).toHaveLength(1);
-
-  // Both macOS architectures are present in the desktop journey matrix, and the
-  // macos-15 leg is the only one the guard can skip.
-  for (const leg of ["darwin-arm64, runsOn: macos-26", "darwin-arm64, runsOn: macos-15", "darwin-x64, runsOn: macos-15-intel"]) {
-    expect(desktop).toContain(`slug: ${leg}`);
-  }
+  const [desktopPr, desktopRelease] = prAndRelease<DesktopLeg[]>(desktop, "desktop-app.yml");
+  expect(legs(desktopPr), "desktop PR journeys").toContain("darwin-arm64@macos-26");
+  expect(legs(desktopPr)).toContain("darwin-x64@macos-15-intel");
+  expect(legs(desktopPr)).not.toContain("darwin-arm64@macos-15");
+  expect(legs(desktopRelease), "desktop release journeys").toContain("darwin-arm64@macos-15");
+  expect(legs(desktopRelease)).toContain("darwin-arm64@macos-26");
+  expect(legs(desktopRelease)).toContain("darwin-x64@macos-15-intel");
 
   for (const file of readdirSync(".github/workflows").filter((f) => /\.ya?ml$/.test(f))) {
     const content = readFileSync(join(".github/workflows", file), "utf8");
