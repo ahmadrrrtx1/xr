@@ -41,7 +41,7 @@ const ARM64_JOBS = ["bundle", "journey"] as const;
  * runner gets which installer, not about the key's name.
  */
 function matrixContext(job: string): string {
-  return job === "journey" ? "matrix.leg.runsOn" : "matrix.runsOn";
+  return job === "journey" ? "matrix.leg.runson" : "matrix.runsOn";
 }
 
 /** The job's lines, from its `  <name>:` key to the next top-level job key. */

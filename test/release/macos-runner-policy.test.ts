@@ -2,7 +2,7 @@ import { test, expect } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-type DesktopLeg = { slug: string; runsOn: string };
+type DesktopLeg = { slug: string; runson: string };
 
 /** Every `fromJSON('[...]')` matrix list, in file order: PR first, release second. */
 function matrixLists<T>(source: string): T[] {
@@ -16,7 +16,7 @@ function prAndRelease<T>(source: string, what: string): [T, T] {
   return [lists[0]!, lists[1]!];
 }
 
-const legs = (list: DesktopLeg[]) => list.map((leg) => `${leg.slug}@${leg.runsOn}`);
+const legs = (list: DesktopLeg[]) => list.map((leg) => `${leg.slug}@${leg.runson}`);
 
 test("journeys keep supported macOS arm64 and Intel legs without retired runners", () => {
   const cli = readFileSync(".github/workflows/journey.yml", "utf8");
