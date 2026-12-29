@@ -672,16 +672,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { slug: linux-x64, runsOn: ubuntu-22.04, webdriver: true }
-          - { slug: linux-x64, runsOn: ubuntu-24.04, webdriver: true }
-          - { slug: windows-x64, runsOn: windows-latest, webdriver: true }
-          # No arm64 msedgedriver from msedgedriver-tool: launch + sidecar only.
-          - { slug: windows-arm64, runsOn: windows-11-arm, webdriver: false }
-          - { slug: darwin-arm64, runsOn: macos-26, webdriver: false }
-          - { slug: darwin-arm64, runsOn: macos-15, webdriver: false }
-          # The cross-built Intel bundle, run natively on Intel hardware.
-          - { slug: darwin-x64, runsOn: macos-15-intel, webdriver: false }
+        # macOS 15 on Apple silicon is requested for release-grade events only.
+        # GitHub's macos-15 arm64 pool starved every pull request attempt on
+        # 2026-12-28/29 ("the job was not acquired by Runner of type hosted"),
+        # and a journey leg that never starts fails the Desktop gate with
+        # nothing wrong in the code — see the same note in journey.yml. Pull
+        # requests still cover BOTH macOS architectures (macos-26 is arm64,
+        # macos-15-intel is x64); main, tags and dispatch keep the full set.
+        include: ${{ github.event_name == 'pull_request' && fromJSON('[{"slug":"linux-x64","runsOn":"ubuntu-22.04","webdriver":true},{"slug":"linux-x64","runsOn":"ubuntu-24.04","webdriver":true},{"slug":"windows-x64","runsOn":"windows-latest","webdriver":true},{"slug":"windows-arm64","runsOn":"windows-11-arm","webdriver":false},{"slug":"darwin-arm64","runsOn":"macos-26","webdriver":false},{"slug":"darwin-x64","runsOn":"macos-15-intel","webdriver":false}]') || fromJSON('[{"slug":"linux-x64","runsOn":"ubuntu-22.04","webdriver":true},{"slug":"linux-x64","runsOn":"ubuntu-24.04","webdriver":true},{"slug":"windows-x64","runsOn":"windows-latest","webdriver":true},{"slug":"windows-arm64","runsOn":"windows-11-arm","webdriver":false},{"slug":"darwin-arm64","runsOn":"macos-26","webdriver":false},{"slug":"darwin-arm64","runsOn":"macos-15","webdriver":false},{"slug":"darwin-x64","runsOn":"macos-15-intel","webdriver":false}]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
