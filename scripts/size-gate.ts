@@ -199,7 +199,17 @@ export const THRESHOLD = 800;
 // cache; the store itself shrank by 23). Measured 176,528 after P5; the rest is for P6–P7.
 // No waived giant grew past its record. Moving the voice and budget surfaces to satellite
 // packages stays the recorded alternative. Raised deliberately, in a diff (ADR-0028).
-export const TREE_CEILING = 177_000;
+// Coding-agent terminal · 177,000 → 177,500 (2026-12-28, owner sign-off: ahmadrrrtx,
+// recorded in this diff). The fullscreen Shell (src/interfaces/shell/**, 2,223 LOC,
+// plus src/interfaces/tui.ts and src/ui/terminal.ts, 339) is retired and replaced by
+// ONE coding-agent TUI (src/cli/tui/**, 3,021 LOC) that drives the unchanged engine
+// (CoderSession → AgentService, same approvals/budget/audit/tools), together with
+// ~100 LOC of routing, status-id and help wiring. Measured 177,319 after the swap,
+// i.e. +558 net for a surface that streams, edits files, previews diffs and shows
+// live token/cost. No waived giant grew. Moving the terminal surface to a satellite
+// package would take the primary user-facing path out of core for one hot, small
+// module set, so the ceiling moves instead. Raised deliberately, in a diff (ADR-0028).
+export const TREE_CEILING = 177_500;
 
 // V1-P5-001 (release ledger docs/release/V1-RELEASE-LEDGER-2026-10-28.md §5):
 // the shipped PWA spoke a companion contract that existed only in the reference

@@ -52,7 +52,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runsOn: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm, macos-26, macos-15, macos-15-intel, windows-latest, windows-11-arm]
+        # macOS 15 on Apple silicon is requested for release-grade events only.
+        # GitHub's macos-15 arm64 pool starved every pull_request attempt on
+        # 2026-12-28/29 — the legs sat queued for the full 15 minutes and were
+        # cancelled with "The job was not acquired by Runner of type hosted" —
+        # and a leg that never starts fails the journey gate with nothing wrong
+        # in the code. Pull requests still cover BOTH macOS architectures
+        # (macos-26 is arm64, macos-15-intel is x64); main, tags and dispatch keep
+        # every leg.
+        runsOn: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-22.04","ubuntu-24.04","ubuntu-24.04-arm","macos-26","macos-15-intel","windows-latest","windows-11-arm"]') || fromJSON('["ubuntu-22.04","ubuntu-24.04","ubuntu-24.04-arm","macos-26","macos-15","macos-15-intel","windows-latest","windows-11-arm"]') }}
         channel: [binary, npm]
     defaults:
       run:
@@ -69,18 +77,30 @@ jobs:
       # must prove the native arm64 runtime, so install it checksum-verified.
       - name: Install native bun-windows-aarch64 (windows-11-arm)
         if: matrix.runsOn == 'windows-11-arm'
+        # PowerShell, not bash: the windows-11-arm image does not ship the Git
+        # Bash tools this step assumed (unzip/sha256sum), which exited 127 and
+        # took the whole native lane down from 2026-12-24. Everything below is a
+        # Windows builtin, and the checksum assertion is unchanged.
+        shell: pwsh
         run: |
-          set -euo pipefail
-          ver="$(tr -d ' \r\n' < .bun-version)"
-          base="https://github.com/oven-sh/bun/releases/download/bun-v${ver}"
-          mkdir -p "$RUNNER_TEMP/bun" && cd "$RUNNER_TEMP/bun"
-          curl -fsSL -o bun.zip "$base/bun-windows-aarch64.zip"
-          curl -fsSL -o SHASUMS256.txt "$base/SHASUMS256.txt"
-          want="$(grep ' bun-windows-aarch64.zip$' SHASUMS256.txt | cut -d' ' -f1)"
-          got="$(sha256sum bun.zip | cut -d' ' -f1)"
-          [ -n "$want" ] && [ "$want" = "$got" ] || { echo "::error::bun-windows-aarch64.zip checksum mismatch"; exit 1; }
-          unzip -q bun.zip
-          echo "$RUNNER_TEMP/bun/bun-windows-aarch64" >> "$GITHUB_PATH"
+          $ErrorActionPreference = "Stop"
+          $ver = (Get-Content .bun-version -Raw).Trim()
+          $base = "https://github.com/oven-sh/bun/releases/download/bun-v$ver"
+          $dir = Join-Path $env:RUNNER_TEMP "bun"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $zip = Join-Path $dir "bun.zip"
+          Invoke-WebRequest -Uri "$base/bun-windows-aarch64.zip" -OutFile $zip -UseBasicParsing
+          Invoke-WebRequest -Uri "$base/SHASUMS256.txt" -OutFile (Join-Path $dir "SHASUMS256.txt") -UseBasicParsing
+          $line = (Select-String -Path (Join-Path $dir "SHASUMS256.txt") -Pattern 'bun-windows-aarch64\.zip$').Line
+          $want = ($line -split '\s+')[0]
+          $got = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLower()
+          if (-not $want -or $want.ToLower() -ne $got) {
+            Write-Error "bun-windows-aarch64.zip checksum mismatch (want=$want got=$got)"
+            exit 1
+          }
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          Get-ChildItem -Path $dir | Select-Object Name, Length | Format-Table | Out-String | Write-Output
+          Write-Output "$dir/bun-windows-aarch64" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - name: Setup Node (npm channel)
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

@@ -78,15 +78,11 @@ describe("T4 — canonical mode colour map", () => {
 });
 
 describe("T4 — every mode chip consumes the single map (structure)", () => {
-  const renderSrc = readFileSync(join(import.meta.dir, "../../src/interfaces/shell/render.ts"), "utf8");
+  const statusSrc = readFileSync(join(import.meta.dir, "../../src/cli/tui/status.ts"), "utf8");
 
-  test("the shell header no longer carries its own divergent mode ternary", () => {
-    expect(renderSrc).not.toContain('state.mode === "agent" ? xrCyan');
-    expect(renderSrc).toContain("modePaint(state.mode)");
-  });
-
-  test("recent-session rows use the same map (mode looks the same in history as in the header)", () => {
-    expect(renderSrc).toContain("modePaint(s.mode)");
+  test("the coding-agent status line consumes the canonical map", () => {
+    expect(statusSrc).toContain("modePaint(state.mode ?? \"agent\")");
+    expect(statusSrc).not.toContain('state.mode === "agent" ?');
   });
 
   test("the composer chip routes through modePaint, not inline colour", () => {

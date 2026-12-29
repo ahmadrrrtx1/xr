@@ -15,7 +15,14 @@ release does not happen.**
 ## 0. Preconditions (operator, one-time)
 
 - npm trusted publishing configured for `@rrrtx/xr` (OIDC → this repo,
-  `.github/workflows/release.yml`, environment `npm-publish`).
+  `.github/workflows/release.yml`, environment `npm-publish`). **The binding is
+  by repository *name*:** renaming the GitHub repository (this repo went
+  `ahmadrrrtx/xr` → `ahmadrrrtx1/xr`) silently invalidates it, and
+  `npm publish` then exits 1 with no annotation while every other gate stays
+  green. After a rename, update
+  <https://www.npmjs.com/package/@rrrtx/xr/access> → Trusted Publishers to the
+  current owner/name before the next promotion (hit on
+  `v1.2.0-preview.7`).
 - (Homebrew tap) public repo `ahmadrrrtx/homebrew-tap` created with at least one
   commit; secret `TAP_GITHUB_TOKEN` (fine-grained, `contents: write` on the tap
   repo only). Used only by `publish-channels.yml`.

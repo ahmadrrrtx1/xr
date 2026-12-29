@@ -1,0 +1,12 @@
+# osv-scanner policy for cloud/bun.lock (Supply Chain workflow).
+#
+# Same discipline as website/osv-scanner.toml and mobile/osv-scanner.toml: an
+# ignore must name its evidence and EXPIRES, so it is re-argued rather than
+# forgotten. No ignores today — cloud's only finding in the 2026-12 advisory wave
+# was fixed in range.
+#
+# ── 2026-12-28: hono 4.13.18 -> 4.13.28 ─────────────────────────────────────
+# GHSA-fchq-xxfc-3c5m / CVE-2026-154431 (Lambda adapter builds the request URL
+# from the Host header, path confusion behind an ALB). Fixed upstream in
+# 4.13.26, inside the existing ^4.13.18 range, so the lock moved rather than the
+# gate widening. test/supply-chain/dec-2026-advisory-wave.test.ts pins it.

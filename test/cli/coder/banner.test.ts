@@ -34,7 +34,12 @@ test("interactive coder banner matches the version command's release identity", 
     }, { agent, term: terminal });
     expect(exit).toBe(0);
     expect(calls).toBe(0);
-    expect(output.join("")).toContain(`xr v${CORE_VERSION} · coding agent`);
+    // The interactive surface is the TUI; its banner carries the same stamped
+    // identity the `--version` command reports (wording may differ, version may not).
+    const banner = output.join("");
+    expect(banner).toContain(`xr v${CORE_VERSION}`);
+    expect(banner).toContain("coding agent");
+    expect(banner).toContain("ollama/qwen2.5:7b");
   } finally {
     clearTimeout(timer);
     terminal.stop();

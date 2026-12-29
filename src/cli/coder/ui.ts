@@ -53,6 +53,10 @@ export interface CoderUI {
   banner(lines: string[]): void;
   notice(message: string, level?: "info" | "warn" | "error"): void;
   thinking(): void;
+  /** Optional live status from the canonical run vocabulary (never invented here). */
+  status?(label: string): void;
+  /** Optional live usage from the engine's `usage` stream event. */
+  usage?(info: { inputTokens: number; outputTokens: number; usd?: number }): void;
   token(text: string): void;
   toolCall(id: string, tool: string, args: Record<string, unknown>): void;
   /** XR-LAUNCH-024: `failure` = stable reason code + next step when ok is false. */

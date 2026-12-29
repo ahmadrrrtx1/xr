@@ -9,24 +9,16 @@
 # unused ignore. Re-add an [[IgnoredVulns]] block only with a live advisory id,
 # an expiry date and the reason the finding is not reachable.
 
-# ── 2026-10-27 CI gate finding (published 2026-10-23) ────────────────────────
-# The advisory's fix (msal-node 7.1.0) is a MAJOR bump; the locked 5.x copy is
-# what @azure/identity's current release range asks for, and @azure/identity is
-# only reached through @vscode/vsce (the packaging tool, a devDependency). It is
-# never bundled into the .vsix and never ships to a user; the affected flow is
-# the packaging account's interactive browser login, not extension code. Remove
-# when @vscode/vsce moves to an @azure/identity that accepts msal-node 7.
-
-[[IgnoredVulns]]
-id = "GHSA-xcx6-jx8p-x3h5"
-ignoreUntil = 2027-01-31
-reason = "@azure/msal-node 5.6.0 — authorization-code flow parameter disclosure, fixed in 7.1.0 (major). Pulled only by @azure/identity <- @vscode/vsce (devDependency, packaging tool). No msal code is bundled into the .vsix and no extension code path calls it; the exposure is confined to the publisher's local `vsce` login. Major-bump tracking is upstream (@vscode/vsce -> @azure/identity range). Re-argue at expiry."
-
-# ── Retired 2026-12-05: GHSA-3g3m-2fjr-6pw4 and GHSA-g3hv-75wg-m249 ────────
-# Fixed rather than excused. extensions/vscode/package.json now overrides `glob`
-# to 14.0.7 and `minimatch` to 11.0.10, so @vscode/vsce's packaging chain
-# resolves to patched releases. `npm run typecheck`, `npm test` (77/77) and
-# `npm run package` were all re-run under the forced majors and are unchanged, so
-# nothing from vsce reaches the .vsix. osv-scanner fails on unused ignores, so
-# both entries could not stay.
-# test/supply-chain/dev-toolchain-advisories.test.ts pins the resolutions.
+# ── Retired 2026-12-28: GHSA-xcx6-jx8p-x3h5 (msal-node 5.6.0) ───────────────
+# Fixed rather than excused. @vscode/vsce moved 3.9.2 -> 4.1.1 for the CSS/DOM
+# pair below (GHSA-9j36-46c5-8qff / GHSA-f3vc-4w2g-4762), and that release also
+# pulls @azure/identity -> @azure/msal-node 7.2.5, past the 7.1.0 fix. Re-run of
+# `npm run typecheck`, `npm test` (77/77) and `npm run package` under vsce 4.1.1
+# is unchanged, and osv-scanner fails on an unused ignore, so the entry could not
+# stay. Nothing else in this lock is ignored.
+#
+# ── Retired 2026-12-28: GHSA-9j36-46c5-8qff / GHSA-f3vc-4w2g-4762 ──────────
+# css-what 6.2.2 and domutils 3.2.2 were pulled ONLY by @vscode/vsce's cheerio
+# chain (a devDependency that never ships in the .vsix). vsce 4.1.1 drops
+# cheerio entirely, so both packages leave the lock instead of being forgiven.
+# test/supply-chain/dec-2026-advisory-wave.test.ts pins that absence.

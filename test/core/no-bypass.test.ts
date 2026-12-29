@@ -152,7 +152,6 @@ describe("Phase 2 · T1 — no surface bypasses the execution envelope", () => {
     //   AgentService.execute()  (kernel-booted paths)
     //   executeOnSurface()      (surface-owned-store paths)
     const surfaces = [
-      "src/interfaces/shell/app.ts",
       "src/telegram/bot.ts",
       "src/voice/pipeline.ts",
     ];
@@ -165,6 +164,14 @@ describe("Phase 2 · T1 — no surface bypasses the execution envelope", () => {
         file!.source.includes("runScopedTask");
       expect(usesEnvelope, `${rel} must execute through the envelope`).toBe(true);
     }
+    // The terminal surface has no store of its own: it composes CoderSession,
+    // whose AgentPort is AgentService (the envelope's kernel entry).
+    const tui = FILES.find((f) => f.rel === "src/cli/tui/app.ts");
+    expect(tui, "src/cli/tui/app.ts must exist").toBeDefined();
+    expect(tui!.source).toContain("new CoderSession");
+    const session = FILES.find((f) => f.rel === "src/cli/coder/session.ts");
+    expect(session, "src/cli/coder/session.ts must exist").toBeDefined();
+    expect(session!.source).toContain("agent.runTask(");
   });
 
   test("the envelope runner is the only module importing the runner's loop entry", () => {

@@ -36,6 +36,7 @@
     "browserslist": "4.28.9",
     "nanoid": "3.3.18",
     "picomatch": "$picomatch",
-    "minimatch": "11.0.10"
+    "minimatch": "11.0.10",
+    "semver": "7.8.6"
   }
 }

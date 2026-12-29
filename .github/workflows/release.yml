@@ -16,8 +16,10 @@
 #     → provenance      SLSA3 via slsa-github-generator over assemble's real
 #                       output digests (outputs.digests — wired, not assumed)
 #     → npm             OIDC trusted publishing, dist-tag latest|beta
-#     → docker          GHCR multi-arch image + buildx SLSA/SBOM attestations
-#                       + cosign image signature
+#     → docker          OPT-IN ONLY (inputs.docker, default false): GHCR
+#                       multi-arch image + buildx SLSA/SBOM attestations
+#                       + cosign image signature. npm-only promotions must not
+#                       publish a container channel by accident.
 #     → channels        channel manifests stamped FROM THE SIGNED SHA256SUMS
 #                       (channel:check drift gate blocks any out-of-sync config)
 #
@@ -34,6 +36,10 @@ on:
     inputs:
       publish:
         description: "Owner-authorized promotion of a verified tagged draft (false prepares only)"
+        type: boolean
+        default: false
+      docker:
+        description: "Also publish the GHCR container image (leave false for npm-only releases)"
         type: boolean
         default: false
 
@@ -297,20 +303,45 @@ jobs:
           COSIGN_EXPERIMENTAL: "1"
         working-directory: dist
         run: |
-          cosign sign-blob --yes SHA256SUMS --bundle SHA256SUMS.bundle
-          for f in rrrtx-xr-*.tgz sbom.cyclonedx.json; do
-            cosign sign-blob --yes "$f" --bundle "$f.bundle"
-          done
+          set -o pipefail
+          cosign version
+          # Surface the real cause as annotations: workflow logs are not always
+          # reachable, and "Process completed with exit code 1" hides whether the
+          # failure was OIDC, Fulcio, Rekor or argument parsing.
+          sign() {
+            if cosign sign-blob --yes "$1" --bundle "$1.bundle" 2>&1 | tee "/tmp/cosign-$1.log"; then
+              return 0
+            fi
+            echo "::error::cosign sign-blob failed on $1"
+            tail -n 20 "/tmp/cosign-$1.log" | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          }
+          sign SHA256SUMS
+          for f in rrrtx-xr-*.tgz sbom.cyclonedx.json; do sign "$f"; done
       - name: Verify the checksum signature we just wrote (fail closed)
         env:
           COSIGN_EXPERIMENTAL: "1"
         working-directory: dist
         run: |
+          # The identity is derived from the repository that runs this workflow.
+          # A hard-coded owner broke this step when the repo moved: the OIDC
+          # certificate says ahmadrrrtx1, the regexp said ahmadrrrtx, and keyless
+          # verification fails closed on the mismatch.
+          identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/v.*"
           cosign verify-blob \
-            --certificate-identity-regexp 'https://github.com/ahmadrrrtx/xr/.github/workflows/release.yml@refs/tags/v.*' \
+            --certificate-identity-regexp "$identity" \
             --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
             --bundle SHA256SUMS.bundle \
-            SHA256SUMS
+            SHA256SUMS 2>&1 | tee /tmp/cosign-verify.log
+          if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+            echo "::error::verify-blob rejected the signature for identity ${identity}"
+            tail -n 20 /tmp/cosign-verify.log | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
       - name: Upload signed bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -482,19 +513,28 @@ jobs:
           path: audited
       - name: Publish with provenance (prerelease → beta dist-tag)
         run: |
+          set -o pipefail
           [ "$(npm --version)" = "12.2.1" ] || { echo "::error::npm 12.2.1 is not first on PATH (got $(npm --version))"; exit 1; }
           mapfile -t packs < <(find audited -type f -name 'rrrtx-xr-*.tgz')
           [ "${#packs[@]}" -eq 1 ] || { echo "::error::exactly one audited npm payload required"; exit 1; }
-          if [ "${{ needs.assemble.outputs.prerelease }}" = "true" ]; then
-            npm publish "${packs[0]}" --provenance --access public --tag beta
-          else
-            npm publish "${packs[0]}" --provenance --access public --tag candidate
+          if [ "${{ needs.assemble.outputs.prerelease }}" = "true" ]; then dist=beta; else dist=candidate; fi
+          # Echo the registry's own words back as an annotation: `npm publish`
+          # exits 1 with the reason only in the step log, and a failed promotion
+          # is exactly when that log is hardest to reach (v1.2.0-preview.7).
+          log="$RUNNER_TEMP/npm-publish.log"
+          if ! npm publish "${packs[0]}" --provenance --access public --tag "$dist" 2>&1 | tee "$log"; then
+            reason="$(grep -E 'npm (error|ERR!)' "$log" | tail -6 | tr '\n' '|' | cut -c1-800)"
+            echo "::error::npm publish (dist-tag $dist) failed: ${reason:-no npm error line captured}"
+            if grep -qiE 'trusted publisher|475|E404|ENEEDAUTH|not authorized|404' "$log"; then
+              echo "::error::this is an OIDC binding problem, not a package problem: confirm https://www.npmjs.com/package/@rrrtx/xr/access lists Trusted Publisher repository $GITHUB_REPOSITORY (a repository rename silently invalidates it), workflow .github/workflows/release.yml, environment npm-publish."
+            fi
+            exit 1
           fi
 
   # ── 7. Docker channel (GHCR, attestations, cosign) ────────────────────────
   publish-docker:
     name: Publish Docker (GHCR + cosign sign)
-    if: github.ref_type == 'tag' && github.event_name == 'workflow_dispatch' && inputs.publish
+    if: github.ref_type == 'tag' && github.event_name == 'workflow_dispatch' && inputs.publish && inputs.docker
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     needs: [assemble, sign, release, verify-release, journey, supply-chain, promote]

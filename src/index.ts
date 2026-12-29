@@ -2,17 +2,17 @@
 /**
  * XR — Product CLI bootstrap
  *
- * Professional command-line entry aligned with Shell redesign.
+ * Professional command-line entry: one coding-agent surface, one engine.
  *
  * Fast paths (no kernel):
- *   xr | xr shell | xr --tui   → Shell
+ *   xr | xr shell | xr --tui   → interactive coding agent (TUI on a TTY)
  *   xr help | xr --help       → help
  *   xr --version | xr -v      → version
  *   xr serve                  → Control Center
  *
  * Everything else boots the kernel lazily via the CLI router.
  *
- * Spec: docs/xr-3.1/*  ·  CLI redesign XR
+ * Spec: docs/release/CLI-SURFACES.md  ·  AGENTS.md
  */
 
 import { runCli } from "./cli/router.ts";

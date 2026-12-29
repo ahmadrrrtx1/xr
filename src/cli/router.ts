@@ -273,6 +273,73 @@ export function registerCommands(kernel: XRKernel): void {
   installCommandLoaders(kernel.commands);
 }
 
+/**
+ * The one coding-agent surface: interactive REPL/TUI on a TTY, one-shot turn
+ * otherwise. `legacyShell` is set when the user typed `xr shell` / `--tui`; it
+ * only adds an honest notice — the engine, flags and exit codes are identical.
+ */
+async function runCodingSurface(flags: GlobalFlags, legacyShell: boolean): Promise<number> {
+  const { runCoder, readAllStdin, coderRequestError } = await import("./coder/index.ts"); // static literal — compile-safe
+  const contractError = coderRequestError({ ...flags, mode: flags.commandMode ?? flags.mode });
+  if (contractError) throw usageError(contractError);
+  const { Terminal } = await import("./coder/tty.ts"); // static literal — compile-safe
+  const { Tokens } = await import("../core/tokens.ts"); // static literal — compile-safe
+  const { resolve: resolvePath } = await import("node:path");
+  // The engine's tools and project scope use process.cwd(), so --cwd is
+  // applied to the process itself, before the kernel boots.
+  const workdir = resolvePath(flags.cwd ?? process.cwd());
+  if (workdir !== process.cwd()) {
+    try {
+      process.chdir(workdir);
+    } catch {
+      throw usageError(`--cwd is not a directory: ${flags.cwd}`, "Pass an existing folder: xr --cwd <dir>", ["xr help"]);
+    }
+  }
+  // `xr shell` / `xr tui` / `xr --tui` are aliases, not task words.
+  const positionals = legacyShell
+    ? flags.args.filter((arg) => arg !== "shell" && arg !== "tui" && arg !== "--tui")
+    : flags.args;
+  const prompt = positionals.join(" ").trim();
+  const stdinText = process.stdin.isTTY ? undefined : await readAllStdin();
+  const term = new Terminal();
+  let code: number = EXIT.OK;
+  bootTrace.begin("coder");
+  await withKernel("coder", flags, async (kernel) => {
+    const agent = kernel.registry.resolve(Tokens.Agent);
+    // Consent for interactive approvals goes through the durable store.
+    const { storeConsent } = await import("./coder/consent.ts"); // static literal — compile-safe
+    const consent = storeConsent(kernel.registry.resolve(Tokens.Store));
+    code = await runCoder(
+      {
+        ...(prompt ? { prompt } : {}),
+        print: flags.print !== undefined,
+        ...(flags.print ? { printPrompt: flags.print } : {}),
+        json: flags.json,
+        diffOnly: flags.diffOnly,
+        dryRun: flags.dryRun,
+        ...(flags.budget !== undefined ? { budget: flags.budget } : {}),
+        // Unsupported resume/mode values are rejected above, never ignored.
+        ...(flags.resume !== undefined ? { resume: flags.resume } : {}),
+        ...(flags.mode ? { mode: flags.mode } : {}),
+        approveAll: flags.approveAll,
+        ...(flags.tools ? { tools: flags.tools } : {}),
+        noHistory: flags.noHistory,
+        noColor: flags.noColor,
+        cwd: process.cwd(),
+        ...(flags.model ? { model: flags.model } : {}),
+        ...(flags.provider ? { provider: flags.provider } : {}),
+        ...(flags.configPath ? { configPath: flags.configPath } : {}),
+        ...(flags.maxTokens !== undefined ? { maxTokens: flags.maxTokens } : {}),
+        ...(stdinText !== undefined ? { stdinText } : {}),
+        ...(legacyShell ? { legacyShell: true } : {}),
+      },
+      { agent, term, consent },
+    );
+    bootTrace.noteLoadedCommand("coder");
+  });
+  return code;
+}
+
 // ── Public entry ──────────────────────────────────────────────────────────────
 
 export async function runCli(argv: string[]): Promise<number> {
@@ -355,11 +422,15 @@ export async function runCli(argv: string[]): Promise<number> {
       throw usageError(flags.errors.join("; "), "Run xr --help for supported options.");
     }
 
-    // ── Shell (fast, default) ─────────────────────────────────────────────
+    // ── Legacy Shell routes → the coding agent ────────────────────────────
+    // The fullscreen Shell was retired. `xr shell`, `xr tui` and `xr --tui`
+    // are kept as aliases of the interactive coding agent (bare `xr`) so
+    // existing scripts, muscle memory and docs keep working.
     if (route.kind === "shell") {
-      const { runTUI } = await import("../interfaces/tui.ts"); // static literal
-      await runTUI();
-      return EXIT.OK;
+      // `await` (not a bare return): an async rejection must be caught below and
+      // mapped to the documented usage exit code instead of escaping to the
+      // bootstrap as an unhandled `fatal:`.
+      return await runCodingSurface(flags, true);
     }
 
     // ── Serve (fast) ──────────────────────────────────────────────────────
@@ -402,68 +473,8 @@ export async function runCli(argv: string[]): Promise<number> {
       return currentExitCode();
     }
 
-    /**
-     * ── Coding agent: `xr`, `xr "task"`, `xr -p`, piped stdin, `--diff`, `--json`.
-     *
-     * Bare `xr` on a TTY opens the REPL; any task runs one turn and exits. The
-     * kernel boots the `coder` profile (the agent closure) only here, so
-     * `--help` / `--version` never pay for it.
-     */
     if (route.kind === "coder" || route.kind === "task") {
-      const { runCoder, readAllStdin, coderRequestError } = await import("./coder/index.ts"); // static literal — compile-safe
-      const contractError = coderRequestError({ ...flags, mode: flags.commandMode ?? flags.mode });
-      if (contractError) throw usageError(contractError);
-      const { Terminal } = await import("./coder/tty.ts"); // static literal — compile-safe
-      const { Tokens } = await import("../core/tokens.ts"); // static literal — compile-safe
-      const { resolve: resolvePath } = await import("node:path");
-      // The engine's tools and project scope use process.cwd(), so --cwd is
-      // applied to the process itself, before the kernel boots.
-      const workdir = resolvePath(flags.cwd ?? process.cwd());
-      if (workdir !== process.cwd()) {
-        try {
-          process.chdir(workdir);
-        } catch {
-          throw usageError(`--cwd is not a directory: ${flags.cwd}`, "Pass an existing folder: xr --cwd <dir>", ["xr help"]);
-        }
-      }
-      const prompt = flags.args.join(" ").trim();
-      const stdinText = process.stdin.isTTY ? undefined : await readAllStdin();
-      const term = new Terminal();
-      let code: number = EXIT.OK;
-      bootTrace.begin("coder");
-      await withKernel("coder", flags, async (kernel) => {
-        const agent = kernel.registry.resolve(Tokens.Agent);
-        // Consent for interactive approvals goes through the durable store.
-        const { storeConsent } = await import("./coder/consent.ts"); // static literal — compile-safe
-        const consent = storeConsent(kernel.registry.resolve(Tokens.Store));
-        code = await runCoder(
-          {
-            ...(prompt ? { prompt } : {}),
-            print: flags.print !== undefined,
-            ...(flags.print ? { printPrompt: flags.print } : {}),
-            json: flags.json,
-            diffOnly: flags.diffOnly,
-            dryRun: flags.dryRun,
-            ...(flags.budget !== undefined ? { budget: flags.budget } : {}),
-            // Unsupported resume/mode values are rejected above, never ignored.
-            ...(flags.resume !== undefined ? { resume: flags.resume } : {}),
-            ...(flags.mode ? { mode: flags.mode } : {}),
-            approveAll: flags.approveAll,
-            ...(flags.tools ? { tools: flags.tools } : {}),
-            noHistory: flags.noHistory,
-            noColor: flags.noColor,
-            cwd: process.cwd(),
-            ...(flags.model ? { model: flags.model } : {}),
-            ...(flags.provider ? { provider: flags.provider } : {}),
-            ...(flags.configPath ? { configPath: flags.configPath } : {}),
-            ...(flags.maxTokens !== undefined ? { maxTokens: flags.maxTokens } : {}),
-            ...(stdinText !== undefined ? { stdinText } : {}),
-          },
-          { agent, term, consent },
-        );
-        bootTrace.noteLoadedCommand("coder");
-      });
-      return code;
+      return await runCodingSurface(flags, false);
     }
 
     return currentExitCode();

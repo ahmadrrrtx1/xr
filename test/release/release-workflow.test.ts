@@ -61,7 +61,11 @@ describe("Phase 9 · T1/T2 — release.yml is a complete signed release pipeline
   });
 
   test("cosign keyless signing covers SHA256SUMS + tarball + SBOM (public Rekor)", () => {
-    expect(workflow).toContain("cosign sign-blob --yes SHA256SUMS --bundle SHA256SUMS.bundle");
+    // The three signings share one fail-closed helper so a cosign failure prints
+    // its own reason as an annotation (workflow logs are not always reachable);
+    // the helper still signs exactly the checksums, the tarball and the SBOM.
+    expect(workflow).toContain('cosign sign-blob --yes "$1" --bundle "$1.bundle"');
+    expect(workflow).toContain("sign SHA256SUMS");
     expect(workflow).toContain("sbom.cyclonedx.json");
     expect(workflow).toMatch(/sigstore\/cosign-installer@[0-9a-f]{40} # v4\b/); // SHA-pinned (XR-LAUNCH-012); v4.1.2 ratcheted with dependabot PR #196 (2026-10-23)
   });
@@ -78,8 +82,11 @@ describe("Phase 9 · T1/T2 — release.yml is a complete signed release pipeline
     //   - `bun publish` exists but does not implement npm's OIDC
     //     trusted-publishing handshake (oven-sh/bun#22423).
     // Either one fails the npm channel AFTER the GitHub Release is published.
-    expect(workflow).toContain('npm publish "${packs[0]}" --provenance --access public --tag beta');
-    expect(workflow).toContain('npm publish "${packs[0]}" --provenance --access public --tag candidate');
+    // One publish path, dist-tag chosen by the prerelease flag, so a failure can
+    // never be reported without the registry's own reason.
+    expect(workflow).toContain('if [ "${{ needs.assemble.outputs.prerelease }}" = "true" ]; then dist=beta; else dist=candidate; fi');
+    expect(workflow).toContain('npm publish "${packs[0]}" --provenance --access public --tag "$dist"');
+    expect(workflow).toContain('::error::npm publish (dist-tag $dist) failed');
     expect(workflow).toMatch(/Publish npm[\s\S]*setup-bun/);
     expect(workflow).toContain("Project stable channel files for this artifact only");
     expect(workflow).toContain("needs: [assemble, sign, provenance, verify-release, journey, supply-chain]");

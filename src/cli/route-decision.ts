@@ -171,7 +171,7 @@ export function decideRoute(input: RouteInput): RouteDecision {
   }
   // Bare `xr` runs the coding agent (REPL on a TTY, or one-shot with flags/stdin).
   if (!head) return { kind: "coder" };
-  // The full-screen Shell is still reachable explicitly.
+  // Retired fullscreen-Shell routes: kept as aliases of the coding agent.
   if (head === "shell" || head === "--tui" || head === "tui") {
     return { kind: "shell" };
   }

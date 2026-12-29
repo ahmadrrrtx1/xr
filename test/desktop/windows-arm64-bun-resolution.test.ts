@@ -34,6 +34,16 @@ const bunVersion = readFileSync(join(ROOT, ".bun-version"), "utf8").trim();
 /** Jobs whose matrix actually contains a windows-11-arm leg. */
 const ARM64_JOBS = ["bundle", "journey"] as const;
 
+/**
+ * The matrix context each job exposes: `bundle` keys its legs by `runsOn`,
+ * `journey` keys each leg object as `leg` (so the matrix can be built per event,
+ * see journey.yml / the macOS 15 note). The assertions below are about which
+ * runner gets which installer, not about the key's name.
+ */
+function matrixContext(job: string): string {
+  return job === "journey" ? "matrix.leg.runson" : "matrix.runsOn";
+}
+
 /** The job's lines, from its `  <name>:` key to the next top-level job key. */
 function jobLines(name: string): string[] {
   const start = lines.findIndex(line => line === `  ${name}:`);
@@ -81,14 +91,17 @@ describe("windows-arm64 legs resolve Bun from PATH, not a profile path", () => {
       expect(setupBun.length).toBeGreaterThan(0);
       for (const s of setupBun) {
         expect(s.text, `${job}: setup-bun must exclude windows-11-arm`)
-          .toContain("if: matrix.runsOn != 'windows-11-arm'");
+          .toContain(`if: ${matrixContext(job)} != 'windows-11-arm'`);
       }
     });
 
     test(`${job}: installs native bun-windows-aarch64 checksum-verified`, () => {
       const install = step(job, "Install native bun-windows-aarch64 (windows-11-arm)");
-      expect(install.text).toContain("if: matrix.runsOn == 'windows-11-arm'");
-      expect(install.text).toContain("shell: bash");
+      expect(install.text).toContain(`if: ${matrixContext(job)} == 'windows-11-arm'`);
+      // PowerShell since 2026-12-28: the windows-11-arm image stopped shipping
+      // unzip/sha256sum for Git Bash, and the bash version exited 127 before it
+      // could install anything. The guarantees below are unchanged.
+      expect(install.text).toContain("shell: pwsh");
       // The real native archive from the release matching the single pin.
       expect(install.text).toContain("bun-windows-aarch64.zip");
       expect(install.text).toContain(".bun-version");
@@ -97,7 +110,7 @@ describe("windows-arm64 legs resolve Bun from PATH, not a profile path", () => {
       expect(install.text).toContain("checksum mismatch");
       // The extracted runtime — not a profile directory — goes on PATH.
       expect(install.text).toContain(
-        'echo "$RUNNER_TEMP/bun/bun-windows-aarch64" >> "$GITHUB_PATH"',
+        'Write-Output "$dir/bun-windows-aarch64" | Out-File -FilePath $env:GITHUB_PATH',
       );
       // No archive version may be pinned inline.
       expect(install.text).not.toMatch(/bun-v\d+\.\d+\.\d+/);
@@ -106,7 +119,7 @@ describe("windows-arm64 legs resolve Bun from PATH, not a profile path", () => {
     test(`${job}: proves resolution from PATH before anything uses it`, () => {
       const all = steps(job);
       const diag = step(job, "Diagnose Bun resolution (windows-11-arm)");
-      expect(diag.text).toContain("if: matrix.runsOn == 'windows-11-arm'");
+      expect(diag.text).toContain(`if: ${matrixContext(job)} == 'windows-11-arm'`);
       expect(diag.header).toContain("Diagnose Bun resolution");
       // bash, matching windows-arm64.yml's proven runtime check.
       expect(diag.text).toContain("shell: bash");
@@ -153,7 +166,9 @@ describe("the arm64 fix does not weaken the other legs", () => {
     for (const job of ARM64_JOBS) {
       const src = jobLines(job).join("\n");
       expect(src, `${job} must stay non-gating arm64`).toContain(
-        "continue-on-error: ${{ matrix.slug == 'windows-arm64' }}",
+        job === "journey"
+          ? "continue-on-error: ${{ matrix.leg.slug == 'windows-arm64' }}"
+          : "continue-on-error: ${{ matrix.slug == 'windows-arm64' }}",
       );
     }
     expect(jobLines("bundle").join("\n")).toContain("timeout-minutes: 90");

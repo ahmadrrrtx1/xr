@@ -57,6 +57,14 @@ export function plainMeter(meter: string): string {
     .trim();
 }
 
+/** Estimated USD from an engine meter string (`≈ $0.0042`); 0 when unpriced. */
+export function costFromMeter(meter: string | undefined): number {
+  if (!meter) return 0;
+  const match = /≈\s*\$([0-9]+(?:\.[0-9]+)?)/.exec(meter);
+  const value = match ? Number(match[1]) : NaN;
+  return Number.isFinite(value) ? value : 0;
+}
+
 export function subjectOf(req: ApprovalRequest): string {
   const args = (req.args ?? {}) as Record<string, unknown>;
   switch (req.tool) {
@@ -85,6 +93,8 @@ export class CoderSession {
   private denied = 0;
   private autoDenied = 0;
   private diffs: Array<{ path: string; patch: string }> = [];
+  /** Every edit preview this session has shown (allowed or refused). */
+  private edits: Array<{ path: string; patch: string }> = [];
 
   constructor(
     private readonly agent: AgentPort,
@@ -102,8 +112,65 @@ export class CoderSession {
     return this.diffs;
   }
 
+  /** Edit previews shown this session, newest last (for `/diff`). */
+  get editHistory(): ReadonlyArray<{ path: string; patch: string }> {
+    return this.edits;
+  }
+
   get autoDeniedCount(): number {
     return this.autoDenied;
+  }
+
+  private totals = { inputTokens: 0, outputTokens: 0, usd: 0, turns: 0, lastMeter: "" };
+  private turnUsage = { input: 0, output: 0, usd: 0 };
+
+  /** Session-cumulative accounting, from engine `usage` events and results. */
+  get usageTotals(): { inputTokens: number; outputTokens: number; usd: number; turns: number; lastMeter: string } {
+    return { ...this.totals };
+  }
+
+  /** Current engine route (a turn reads these overrides). */
+  get route(): { provider?: string; model?: string } {
+    return { ...(this.opts.provider ? { provider: this.opts.provider } : {}), ...(this.opts.model ? { model: this.opts.model } : {}) };
+  }
+
+  get approvalMode(): ApprovalMode {
+    return this.opts.mode;
+  }
+
+  get budgetUsd(): number | undefined {
+    return this.opts.budget;
+  }
+
+  get toolList(): readonly string[] {
+    return this.opts.tools;
+  }
+
+  /** Change provider/model for subsequent turns (empty string clears an override). */
+  setRoute(route: { provider?: string; model?: string }): void {
+    if ("provider" in route) {
+      if (route.provider) this.opts.provider = route.provider;
+      else delete this.opts.provider;
+    }
+    if ("model" in route) {
+      if (route.model) this.opts.model = route.model;
+      else delete this.opts.model;
+    }
+  }
+
+  setBudget(usd: number | undefined): void {
+    if (usd === undefined) delete this.opts.budget;
+    else this.opts.budget = usd;
+  }
+
+  setApprovalMode(mode: ApprovalMode): void {
+    this.opts.mode = mode;
+  }
+
+  /** Drop older turns from the model's context (keeps the last `keep`). */
+  compact(keep = 1): void {
+    const keepMessages = Math.max(0, keep) * 2;
+    if (this.transcript.length > keepMessages) this.transcript = this.transcript.slice(-keepMessages);
   }
 
   get grantedKinds(): ReadonlySet<ActionKind> {
@@ -118,6 +185,7 @@ export class CoderSession {
     this.denied = 0;
     this.autoDenied = 0;
     this.toolCalls.clear();
+    this.turnUsage = { input: 0, output: 0, usd: 0 };
     this.ui.thinking();
 
     const overrides: AgentRunOverrides = {
@@ -140,6 +208,14 @@ export class CoderSession {
     const result = await this.agent.runTask(prompt, "agent", overrides);
     this.transcript.push({ role: "user", content: prompt });
     this.transcript.push({ role: "assistant", content: result.finalMessage ?? "" });
+    this.totals.turns++;
+    // Accounting is per turn and counted once: the result's cumulative token
+    // counters win when the engine supplies them (they already include every
+    // attempt), otherwise the `usage` stream events are the only evidence.
+    this.totals.inputTokens += result.inputTokens ?? this.turnUsage.input;
+    this.totals.outputTokens += result.outputTokens ?? this.turnUsage.output;
+    this.totals.usd += this.turnUsage.usd || costFromMeter(result.meter) || 0;
+    if (result.meter) this.totals.lastMeter = plainMeter(result.meter);
     this.ui.endTurn();
 
     const summary: TurnSummary = {
@@ -181,6 +257,22 @@ export class CoderSession {
 
   private onEvent(e: ChatStreamEvent): void {
     switch (e.type) {
+      case "status": {
+        // Surfaces get the canonical id (and the real tool name for
+        // `tool_running`) and own their own wording/colour.
+        const label = e.status === "tool_running" && e.message ? `tool_running: ${e.message}` : e.status;
+        this.ui.status?.(label);
+        return;
+      }
+      case "usage": {
+        const input = e.usage?.inTokens ?? 0;
+        const output = e.usage?.outTokens ?? 0;
+        this.turnUsage.input += input;
+        this.turnUsage.output += output;
+        if (typeof e.usdEstimate === "number" && Number.isFinite(e.usdEstimate)) this.turnUsage.usd += e.usdEstimate;
+        this.ui.usage?.({ inputTokens: input, outputTokens: output, ...(typeof e.usdEstimate === "number" ? { usd: e.usdEstimate } : {}) });
+        return;
+      }
       case "token":
         this.ui.token(e.text);
         return;
@@ -245,6 +337,7 @@ export class CoderSession {
       interactive: this.ui.canPrompt && this.opts.interactive,
     });
     const info: ApprovalInfo = { kind, tool: req.tool, subject, preview, decision };
+    if (kind === "edit" && preview) this.edits.push({ path: subject, patch: preview });
     this.ui.approvalRequest(info);
 
     if (this.opts.diffOnly) {

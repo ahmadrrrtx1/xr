@@ -6,7 +6,7 @@
  *   - assets/avatar.png
  *
  * Terminals do not have a universal image protocol, so XR ships a faithful
- * color-block terminal rendering for the fullscreen TUI while the dashboard and
+ * color-block terminal rendering for terminal surfaces while the dashboard and
  * website use the original PNG files directly.
  */
 
