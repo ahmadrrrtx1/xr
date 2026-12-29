@@ -49,19 +49,18 @@ jobs:
     # An openat2 ABI correction is under native verification; prior journeys
     # failed closed. Do not promote the support claim without native evidence.
     continue-on-error: ${{ matrix.runsOn == 'windows-11-arm' || matrix.runsOn == 'ubuntu-24.04-arm' }}
+    # macOS 15 on Apple silicon is skipped on pull requests. GitHub's macos-15
+    # arm64 pool starved every attempt on 2026-12-28/29 — the legs sat queued for
+    # the full 15 minutes and were cancelled with "The job was not acquired by
+    # Runner of type hosted" — and a leg that never starts fails the journey gate
+    # with nothing wrong in the code. PRs still cover BOTH macOS architectures
+    # (macos-26 is arm64, macos-15-intel is x64); main, tags and dispatch keep
+    # every leg.
+    if: github.event_name != 'pull_request' || matrix.runsOn != 'macos-15'
     strategy:
       fail-fast: false
       matrix:
-        # macOS 15 on Apple silicon is requested for release-grade events only.
-        # GitHub's macos-15 arm64 pool starved every pull_request attempt on
-        # 2026-12-28/29 — the legs sat queued for the full 15 minutes and were
-        # cancelled with "The job was not acquired by Runner of type hosted",
-        # which then fails the whole journey gate without any code being wrong.
-        # Pull requests still cover BOTH macOS architectures: macos-26 is arm64
-        # and macos-15-intel is x64. The full three-leg matrix runs on main,
-        # tags and dispatch, where a starved leg can simply be re-run instead of
-        # blocking a merge that has nothing to do with macOS capacity.
-        runsOn: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-22.04","ubuntu-24.04","ubuntu-24.04-arm","macos-26","macos-15-intel","windows-latest","windows-11-arm"]') || fromJSON('["ubuntu-22.04","ubuntu-24.04","ubuntu-24.04-arm","macos-26","macos-15","macos-15-intel","windows-latest","windows-11-arm"]') }}
+        runsOn: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm, macos-26, macos-15, macos-15-intel, windows-latest, windows-11-arm]
         channel: [binary, npm]
     defaults:
       run:
